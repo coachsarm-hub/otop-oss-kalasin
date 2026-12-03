@@ -1,4 +1,5 @@
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:4100/api/v1';
+// Keep browser requests same-origin; Next.js proxies these paths to the private Railway API.
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || '/api/v1';
 
 export type UserRole =
   | 'ENTREPRENEUR'

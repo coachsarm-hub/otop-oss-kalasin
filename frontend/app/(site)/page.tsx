@@ -47,7 +47,7 @@ export default async function HomePage() {
             </a>
           </div>
         </div>
-        <div className="hero-image" role="img" aria-label="ผู้แทนชุมชนในชุดไทยสีเหลืองและผลิตภัณฑ์ทอผ้าท้องถิ่น" />
+        <div className="hero-image" role="img" aria-label="ผลิตภัณฑ์ชุมชนกาฬสินธุ์ ผ้าแพรวา กาแฟดริป 456 Coffee และอาหารพื้นถิ่น พร้อมผู้แทนชุมชน" />
       </section>
       <section className="services" id="services">
         {services.map(([icon, title, text]) => (

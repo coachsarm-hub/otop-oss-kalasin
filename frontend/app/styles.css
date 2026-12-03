@@ -118,5 +118,15 @@
 @media(max-width:430px){.site-navigation .topbar{height:60px;min-height:60px}.brand-logo{max-width:108px;max-height:50px}.mobile-menu-toggle{height:42px}.mobile-bottom-nav a{font-size:9px}.rag-fab{padding:11px 15px;font-size:13px}}
 @media(prefers-reduced-motion:no-preference){.top-nav a,.mobile-bottom-nav a,.mobile-menu-toggle{transition:background-color .18s ease,color .18s ease,transform .18s ease}.mobile-bottom-nav a:active,.mobile-menu-toggle:active{transform:scale(.97)}}
 
+/* Final mobile branding and hero image overrides */
+.site-navigation .brand{width:auto;height:auto;padding:0;background:transparent;box-shadow:none}
+.site-navigation .brand-logo{width:auto;height:auto;max-width:190px;max-height:58px;object-fit:contain}
+.hero-image{background-image:linear-gradient(90deg,rgba(250,241,226,.08),transparent 24%),url('/images/otop-kalasin-landing.png')}
+@media(max-width:900px){
+  .site-navigation .brand-logo{max-width:138px;max-height:52px}
+  .hero-image{position:relative;inset:auto;height:auto;min-height:300px;background-position:center 52%;clip-path:none;border-top:1px solid rgba(157,99,48,.14)}
+}
+@media(max-width:430px){.site-navigation .brand-logo{max-width:118px;max-height:48px}.hero-image{min-height:275px}}
+
 .portal-actions{display:flex;justify-content:flex-end;margin-top:12px}
 .portal-actions .mini-btn{text-decoration:none;font:inherit;font-size:13px}

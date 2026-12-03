@@ -1,0 +1,275 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ENTREPRENEUR
+  AMPHOE_OFFICER
+  PROVINCE_OFFICER
+  CENTRAL_OFFICER
+  SYSTEM_ADMIN
+  CONTENT_EDITOR
+}
+
+enum ServiceType {
+  PRODUCT_DEVELOPMENT
+  STANDARDS
+  FUNDING
+  MARKET_ACCESS
+}
+
+enum RequestStatus {
+  DRAFT
+  SUBMITTED
+  TRIAGE
+  ASSIGNED
+  IN_PROGRESS
+  WAITING_FOR_USER
+  COMPLETED
+  CLOSED
+  REJECTED
+}
+
+enum EventType {
+  SUBMITTED
+  STATUS_CHANGED
+  ASSIGNED
+  COMMENT
+  EVIDENCE_ADDED
+  OHK_LINKED
+}
+
+model User {
+  id           String       @id @default(uuid()) @db.Uuid
+  email        String       @unique
+  displayName  String       @db.VarChar(160)
+  passwordHash String?
+  role         UserRole
+  amphoeCode   String?
+  active       Boolean      @default(true)
+  organizations OrganizationUser[]
+  roleGrants    UserRoleGrant[]
+  assignments   Assignment[] @relation("Assignee")
+  events        ServiceEvent[]
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([role, amphoeCode, active])
+}
+
+model UserRoleGrant {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  permission String   @db.VarChar(100)
+  scopeType  String   @db.VarChar(30)
+  scopeCode  String?  @db.VarChar(50)
+  grantedBy  String?  @db.Uuid
+  expiresAt  DateTime?
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([userId, permission, scopeType, scopeCode])
+  @@index([userId, permission])
+}
+
+model LandingPage {
+  id          String   @id @default(uuid()) @db.Uuid
+  slug        String   @unique @db.VarChar(100)
+  title       String   @db.VarChar(200)
+  locale      String   @default("th") @db.VarChar(10)
+  status      String   @default("DRAFT") @db.VarChar(20)
+  content     Json
+  version     Int      @default(1)
+  createdById String?  @db.Uuid
+  updatedById String?  @db.Uuid
+  publishedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@index([status, publishedAt])
+}
+
+model BackgroundJob {
+  id          String   @id @default(uuid()) @db.Uuid
+  dedupeKey   String?  @unique @db.VarChar(240)
+  channel     String   @db.VarChar(40)
+  recipientId String?  @db.Uuid
+  subject     String   @db.VarChar(300)
+  payload     Json
+  status      String   @default("PENDING") @db.VarChar(20)
+  attempts    Int      @default(0)
+  maxAttempts Int      @default(3)
+  availableAt DateTime @default(now())
+  lockedAt    DateTime?
+  lastError   String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status, availableAt, createdAt])
+}
+
+model RagDocument {
+  id           String   @id @default(uuid()) @db.Uuid
+  title        String   @db.VarChar(300)
+  sourceUri    String?  @db.VarChar(2048)
+  sourceType   String   @db.VarChar(40)
+  visibility   String   @default("STAFF") @db.VarChar(20)
+  amphoeCode   String?  @db.VarChar(10)
+  checksum     String   @db.VarChar(128)
+  ingestStatus String   @default("PENDING") @db.VarChar(24)
+  approvedById String?  @db.Uuid
+  indexedAt    DateTime?
+  createdAt    DateTime @default(now())
+  chunks       RagChunk[]
+  @@index([visibility, amphoeCode, ingestStatus])
+}
+
+model RagChunk {
+  id         String   @id @default(uuid()) @db.Uuid
+  documentId String   @db.Uuid
+  chunkIndex Int
+  content    String   @db.Text
+  metadata   Json?
+  // Embeddings live in the approved vector extension/store; this schema does not
+  // activate pgvector or contain an embedding provider-specific vector type.
+  document   RagDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  @@unique([documentId, chunkIndex])
+  @@index([documentId, chunkIndex])
+}
+
+model Amphoe {
+  code        String   @id @db.VarChar(10)
+  nameTh      String   @db.VarChar(120)
+  provinceCode String  @db.VarChar(10)
+  active      Boolean  @default(true)
+  organizations Organization[]
+  createdAt   DateTime @default(now())
+}
+
+model Organization {
+  id                   String             @id @default(uuid()) @db.Uuid
+  name                 String             @db.VarChar(200)
+  amphoeCode           String             @db.VarChar(10)
+  otopRegistrationRef  String?            @db.VarChar(120)
+  contactName          String?            @db.VarChar(120)
+  contactPhone         String?            @db.VarChar(40)
+  active               Boolean            @default(true)
+  amphoe               Amphoe             @relation(fields: [amphoeCode], references: [code])
+  users                OrganizationUser[]
+  requests             ServiceRequest[]
+  ohkLinks             OhkShopLink[]
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  @@index([amphoeCode, active])
+  @@index([name])
+}
+
+model OrganizationUser {
+  organizationId String       @db.Uuid
+  userId         String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+
+  @@id([organizationId, userId])
+  @@index([userId])
+}
+
+model ServiceRequest {
+  id               String       @id @default(uuid()) @db.Uuid
+  organizationId   String       @db.Uuid
+  serviceType      ServiceType
+  status           RequestStatus @default(SUBMITTED)
+  subject          String       @db.VarChar(200)
+  description      String       @db.Text
+  submittedAt      DateTime     @default(now())
+  completedAt      DateTime?
+  organization     Organization @relation(fields: [organizationId], references: [id])
+  assignments      Assignment[]
+  events           ServiceEvent[]
+  attachments      Attachment[]
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@index([status, createdAt])
+  @@index([serviceType, status])
+  @@index([organizationId, createdAt])
+}
+
+model Assignment {
+  id               String         @id @default(uuid()) @db.Uuid
+  serviceRequestId String         @db.Uuid
+  assigneeId       String         @db.Uuid
+  assignedById     String         @db.Uuid
+  active           Boolean        @default(true)
+  note             String?        @db.VarChar(1000)
+  assignedAt       DateTime       @default(now())
+  request          ServiceRequest @relation(fields: [serviceRequestId], references: [id], onDelete: Cascade)
+  assignee         User           @relation("Assignee", fields: [assigneeId], references: [id])
+
+  @@index([assigneeId, active, assignedAt])
+  @@index([serviceRequestId, active])
+}
+
+model ServiceEvent {
+  id               String         @id @default(uuid()) @db.Uuid
+  serviceRequestId String         @db.Uuid
+  actorId          String?        @db.Uuid
+  type             EventType
+  fromStatus       RequestStatus?
+  toStatus         RequestStatus?
+  note             String?        @db.VarChar(2000)
+  metadata         Json?
+  createdAt        DateTime       @default(now())
+  request          ServiceRequest @relation(fields: [serviceRequestId], references: [id], onDelete: Cascade)
+  actor            User?          @relation(fields: [actorId], references: [id])
+
+  @@index([serviceRequestId, createdAt])
+}
+
+model Attachment {
+  id               String         @id @default(uuid()) @db.Uuid
+  serviceRequestId String         @db.Uuid
+  objectKey        String         @unique @db.VarChar(512)
+  originalName     String         @db.VarChar(255)
+  contentType      String         @db.VarChar(120)
+  sizeBytes        BigInt
+  scanStatus       String         @default("PENDING") @db.VarChar(24)
+  createdAt        DateTime       @default(now())
+  request          ServiceRequest @relation(fields: [serviceRequestId], references: [id], onDelete: Cascade)
+
+  @@index([serviceRequestId, createdAt])
+}
+
+model OhkShopLink {
+  id                String       @id @default(uuid()) @db.Uuid
+  organizationId    String       @db.Uuid
+  productName       String       @db.VarChar(200)
+  url               String       @db.VarChar(2048)
+  externalProductId String?      @db.VarChar(120)
+  syncStatus        String       @default("LINK_ONLY") @db.VarChar(24)
+  lastSyncedAt      DateTime?
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt         DateTime     @default(now())
+
+  @@index([organizationId, createdAt])
+}
+
+model AuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  actorId      String?  @db.Uuid
+  action       String   @db.VarChar(100)
+  resourceType String   @db.VarChar(100)
+  resourceId   String?  @db.VarChar(100)
+  requestId    String?  @db.VarChar(100)
+  before       Json?
+  after        Json?
+  createdAt    DateTime @default(now())
+
+  @@index([resourceType, resourceId, createdAt])
+  @@index([actorId, createdAt])
+}

@@ -1,0 +1,28 @@
+{
+  "knowledge_id": "OHK-PRODUCT-SAMPLES-001",
+  "source_url": "https://www.ohk-shop.com/search",
+  "category_source_url": "https://www.ohk-shop.com/categories",
+  "source_checked_at": "2026-12-03",
+  "approval_status": "DRAFT_REVIEW_REQUIRED",
+  "note": "Representative examples found in public search/category text; not a complete catalog, live inventory, product availability, or verified district origin. Refresh from an authorized OHK export/API before publication.",
+  "items": [
+    {"name":"ผ้าคลุมไหล่ไหมแพรวา","category":"ผ้า/เครื่องแต่งกาย","origin_scope":"PROVINCE_CONFIRMED","district_code":null,"verification_status":"UNVERIFIED_ORIGIN","product_url":null},
+    {"name":"ผลิตภัณฑ์จากหน้าร้านศิริพรแพรวา (ตรวจชื่อสินค้าและพื้นที่กับผู้ขายก่อนเผยแพร่)","category":"ผ้า/เครื่องแต่งกาย","origin_scope":"SELLER_FOUND_ON_OHK","district_code":null,"verification_status":"DISTRICT_PENDING","seller_name":"ศิริพรแพรวา","seller_url":"https://www.ohk-shop.com/shop/ศิริพรแพรวา-103/all-preorder-products","product_url":null},
+    {"name":"ข้าวเหนียวเขาวงกาฬสินธุ์ GI","category":"อาหาร/ข้าว","origin_scope":"GI_GEOGRAPHIC_AREA","district_code":null,"verification_status":"MATCH_PRODUCER_TO_GI_REGISTER_BEFORE_BADGE","eligible_origin_districts":["เขาวง (6 ตำบลตามข้อกำหนด GI)","กุฉินารายณ์ (ตำบลนาโกและหนองห้าง)","นาคู (ตำบลนาคูและบ่อแก้ว)"],"product_url":null},
+    {"name":"ข้าวเหนียวเขาวงกาฬสินธุ์ โดยวิสาหกิจชุมชนเกษตรอินทรีย์นาภู","category":"อาหาร/ข้าว","origin_scope":"GI_AUTHORIZED_USER_LISTED","district_code":"4605","district_name":"กุฉินารายณ์","producer_reference":"วิสาหกิจชุมชนเกษตรอินทรีย์นาภู ตำบลหนองห้าง","verification_status":"GI_AUTHORIZED_USER_LIST_FOUND; MATCH LIVE OHK PRODUCT BEFORE LINK","evidence_url":"https://ipthailand.go.th/images/3534/2565/GI/GI304.pdf","product_url":null},
+    {"name":"ผ้าซิ่นไหมแพรวา","category":"ผ้า/เครื่องแต่งกาย","origin_scope":"PROVINCE_CONFIRMED","district_code":null,"verification_status":"UNVERIFIED_ORIGIN","product_url":null},
+    {"name":"ผ้าสะใบ","category":"ผ้า/เครื่องแต่งกาย","origin_scope":"PROVINCE_CONFIRMED","district_code":null,"verification_status":"UNVERIFIED_ORIGIN","product_url":null},
+    {"name":"เสื้อภูไทบ้านโพน","category":"ผ้า/เครื่องแต่งกาย","origin_scope":"PROVINCE_CONFIRMED","district_code":null,"verification_status":"DISTRICT_PENDING","product_url":null},
+    {"name":"ผ้าไหมมัดหมี่","category":"ผ้า/เครื่องแต่งกาย","origin_scope":"PROVINCE_CONFIRMED","district_code":null,"verification_status":"UNVERIFIED_ORIGIN","product_url":null},
+    {"name":"ผ้าฝ้ายเข็นมือ","category":"ผ้า/เครื่องแต่งกาย","origin_scope":"PROVINCE_CONFIRMED","district_code":null,"verification_status":"UNVERIFIED_ORIGIN","product_url":null},
+    {"name":"ข้าวเหนียวเขาวง","category":"อาหาร/ข้าว","origin_scope":"PRODUCT_IDENTITY_REFERENCED","district_code":"4606","verification_status":"VERIFY_PRODUCER_AND_CERTIFICATION","eligible_origin_districts":["เขาวง","กุฉินารายณ์ (เฉพาะตำบลนาโกและหนองห้าง)","นาคู (เฉพาะตำบลนาคูและบ่อแก้ว)"],"product_url":null},
+    {"name":"ข้าวกล้องหอมมะลิแดง","category":"อาหาร/ข้าว","origin_scope":"PROVINCE_CONFIRMED","district_code":null,"verification_status":"UNVERIFIED_ORIGIN","product_url":null},
+    {"name":"ข้าวกล้องหอมมะลิ 105","category":"อาหาร/ข้าว","origin_scope":"PROVINCE_CONFIRMED","district_code":null,"verification_status":"UNVERIFIED_ORIGIN","product_url":null},
+    {"name":"กาแฟดริป 456 กาฬสินธุ์","category":"เครื่องดื่ม","origin_scope":"PROVINCE_CONFIRMED","district_code":null,"verification_status":"UNVERIFIED_ORIGIN","product_url":null},
+    {"name":"หม่ำ","category":"อาหารแปรรูป","origin_scope":"PROVINCE_CONFIRMED","district_code":null,"verification_status":"UNVERIFIED_ORIGIN","product_url":null},
+    {"name":"ปลาส้ม","category":"อาหารแปรรูป","origin_scope":"PROVINCE_CONFIRMED","district_code":null,"verification_status":"UNVERIFIED_ORIGIN","product_url":null},
+    {"name":"ยางรัดผมผ้าฝ้าย","category":"ของใช้/เครื่องประดับ","origin_scope":"PROVINCE_CONFIRMED","district_code":null,"verification_status":"UNVERIFIED_ORIGIN","product_url":null},
+    {"name":"พวงกุญแจผ้าฝ้ายดอกแก้ว","category":"ของใช้/เครื่องประดับ","origin_scope":"PROVINCE_CONFIRMED","district_code":null,"verification_status":"UNVERIFIED_ORIGIN","product_url":null},
+    {"name":"แชมพูสมุนไพรชมจันทร์","category":"สมุนไพร/ดูแลส่วนบุคคล","origin_scope":"PROVINCE_CONFIRMED","district_code":null,"verification_status":"UNVERIFIED_ORIGIN","product_url":null}
+  ]
+}

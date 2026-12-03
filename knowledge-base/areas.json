@@ -1,0 +1,30 @@
+{
+  "knowledge_id": "KSN-AREAS-001",
+  "province": "กาฬสินธุ์",
+  "source_url": "https://kalasin.cdd.go.th/th/content/page/index/id/16",
+  "source_checked_at": "2026-12-03",
+  "approval_status": "DRAFT_REVIEW_REQUIRED",
+  "district_count": 18,
+  "subdistrict_count_source_reported": 135,
+  "village_count_source_reported": 1584,
+  "districts": [
+    {"code":"4601","name":"เมืองกาฬสินธุ์","code_note":"starter internal code"},
+    {"code":"4602","name":"นามน","code_note":"starter internal code"},
+    {"code":"4603","name":"กมลาไสย","code_note":"starter internal code"},
+    {"code":"4604","name":"ร่องคำ","code_note":"starter internal code"},
+    {"code":"4605","name":"กุฉินารายณ์","code_note":"starter internal code"},
+    {"code":"4606","name":"เขาวง","code_note":"starter internal code"},
+    {"code":"4607","name":"ยางตลาด","code_note":"starter internal code"},
+    {"code":"4608","name":"ห้วยเม็ก","code_note":"starter internal code"},
+    {"code":"4609","name":"สหัสขันธ์","code_note":"starter internal code"},
+    {"code":"4610","name":"คำม่วง","code_note":"starter internal code"},
+    {"code":"4611","name":"ท่าคันโท","code_note":"starter internal code"},
+    {"code":"4612","name":"หนองกุงศรี","code_note":"starter internal code"},
+    {"code":"4613","name":"สมเด็จ","code_note":"starter internal code"},
+    {"code":"4614","name":"ห้วยผึ้ง","code_note":"starter internal code"},
+    {"code":"4615","name":"สามชัย","code_note":"starter internal code"},
+    {"code":"4616","name":"นาคู","code_note":"starter internal code"},
+    {"code":"4617","name":"ดอนจาน","code_note":"starter internal code"},
+    {"code":"4618","name":"ฆ้องชัย","code_note":"starter internal code"}
+  ]
+}

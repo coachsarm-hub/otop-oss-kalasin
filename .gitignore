@@ -1,0 +1,19 @@
+# Secrets and local environment files
+.env
+.env.*
+!/.env.example
+!**/.env.example
+
+# Dependencies and build artifacts
+node_modules/
+.next/
+*.tsbuildinfo
+coverage/
+dist/
+
+# Local uploads, database backups, and OS files
+backend/storage/
+*.dump
+*.sql.gz
+*.bak
+.DS_Store

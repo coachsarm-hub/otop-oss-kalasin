@@ -1,0 +1,228 @@
+openapi: 3.0.3
+info:
+  title: OTOP One Stop Service API
+  version: 0.1.0
+  description: Initial contract for Kalasin OTOP OSS; confirm workflows and OHK integration contract before production.
+servers:
+  - url: https://api.example.go.th/api/v1
+    description: Replace with approved deployment URL
+security:
+  - bearerAuth: []
+tags:
+  - name: Areas
+  - name: Organizations
+  - name: ServiceRequests
+  - name: Dashboard
+  - name: OHK
+paths:
+  /areas:
+    get:
+      tags: [Areas]
+      summary: List service areas visible to the caller
+      responses:
+        '200':
+          description: Areas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Area'
+  /organizations:
+    get:
+      tags: [Organizations]
+      summary: Search organizations in caller's data scope
+      parameters:
+        - in: query
+          name: amphoeCode
+          schema: { type: string }
+        - in: query
+          name: q
+          schema: { type: string, maxLength: 120 }
+        - in: query
+          name: cursor
+          schema: { type: string }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200': { description: Organization page }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Organizations]
+      summary: Register an organization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrganizationInput' }
+      responses:
+        '201': { description: Created }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /service-requests:
+    get:
+      tags: [ServiceRequests]
+      summary: List service requests in caller's scope
+      parameters:
+        - in: query
+          name: status
+          schema: { $ref: '#/components/schemas/RequestStatus' }
+        - in: query
+          name: serviceType
+          schema: { $ref: '#/components/schemas/ServiceType' }
+        - in: query
+          name: cursor
+          schema: { type: string }
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200': { description: Request page }
+    post:
+      tags: [ServiceRequests]
+      summary: Submit a service request
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ServiceRequestInput' }
+      responses:
+        '201': { description: Submitted }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /service-requests/{requestId}:
+    parameters:
+      - in: path
+        name: requestId
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [ServiceRequests]
+      summary: Get a request and permitted timeline
+      responses:
+        '200': { description: Request detail }
+        '404': { description: Not found in caller's scope }
+    patch:
+      tags: [ServiceRequests]
+      summary: Update permitted request fields or transition status
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { $ref: '#/components/schemas/RequestStatus' }
+                note: { type: string, maxLength: 2000 }
+      responses:
+        '200': { description: Updated; audit event created }
+        '409': { description: Invalid state transition }
+  /service-requests/{requestId}/assignments:
+    post:
+      tags: [ServiceRequests]
+      summary: Assign a request to an authorized officer/team
+      parameters:
+        - in: path
+          name: requestId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assigneeId]
+              properties:
+                assigneeId: { type: string, format: uuid }
+                note: { type: string, maxLength: 1000 }
+      responses:
+        '201': { description: Assigned }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /dashboard/summary:
+    get:
+      tags: [Dashboard]
+      summary: Aggregated metrics limited to caller's scope
+      responses:
+        '200': { description: Summary metrics }
+  /ohk/links:
+    get:
+      tags: [OHK]
+      summary: List curated OHK product links
+      responses:
+        '200': { description: Curated links; not live stock/order status }
+    post:
+      tags: [OHK]
+      summary: Save an approved OHK product URL/reference
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [organizationId, productName, url]
+              properties:
+                organizationId: { type: string, format: uuid }
+                productName: { type: string, maxLength: 200 }
+                url: { type: string, format: uri, maxLength: 2048 }
+                externalProductId: { type: string, maxLength: 120 }
+      responses:
+        '201': { description: Link recorded; URL allowlist required }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdempotencyKey:
+      in: header
+      name: Idempotency-Key
+      required: false
+      schema: { type: string, maxLength: 100 }
+  responses:
+    Unauthorized:
+      description: Authentication required
+    Forbidden:
+      description: Insufficient role or data scope
+    ValidationError:
+      description: Invalid request data
+  schemas:
+    Area:
+      type: object
+      required: [code, nameTh, provinceCode]
+      properties:
+        code: { type: string }
+        nameTh: { type: string }
+        provinceCode: { type: string }
+        active: { type: boolean }
+    OrganizationInput:
+      type: object
+      required: [name, amphoeCode]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 200 }
+        amphoeCode: { type: string }
+        contactName: { type: string, maxLength: 120 }
+        contactPhone: { type: string, maxLength: 40 }
+        otopRegistrationRef: { type: string, maxLength: 120 }
+    ServiceRequestInput:
+      type: object
+      required: [organizationId, serviceType, subject, description]
+      properties:
+        organizationId: { type: string, format: uuid }
+        serviceType: { $ref: '#/components/schemas/ServiceType' }
+        subject: { type: string, minLength: 3, maxLength: 200 }
+        description: { type: string, minLength: 5, maxLength: 5000 }
+    ServiceType:
+      type: string
+      enum: [PRODUCT_DEVELOPMENT, STANDARDS, FUNDING, MARKET_ACCESS]
+    RequestStatus:
+      type: string
+      enum: [DRAFT, SUBMITTED, TRIAGE, ASSIGNED, IN_PROGRESS, WAITING_FOR_USER, COMPLETED, CLOSED, REJECTED]

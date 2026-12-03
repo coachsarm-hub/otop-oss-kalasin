@@ -1,0 +1,333 @@
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:4100/api/v1';
+
+export type UserRole =
+  | 'ENTREPRENEUR'
+  | 'AMPHOE_OFFICER'
+  | 'PROVINCE_OFFICER'
+  | 'CENTRAL_OFFICER'
+  | 'SYSTEM_ADMIN'
+  | 'CONTENT_EDITOR';
+
+export type ServiceType = 'PRODUCT_DEVELOPMENT' | 'STANDARDS' | 'FUNDING' | 'MARKET_ACCESS';
+
+export type RequestStatus =
+  | 'DRAFT'
+  | 'SUBMITTED'
+  | 'TRIAGE'
+  | 'ASSIGNED'
+  | 'IN_PROGRESS'
+  | 'WAITING_FOR_USER'
+  | 'COMPLETED'
+  | 'CLOSED'
+  | 'REJECTED';
+
+export interface AreaItem {
+  code: string;
+  nameTh: string;
+  provinceCode: string;
+  active?: boolean;
+}
+
+export interface OhkStatus {
+  configured: boolean;
+  mode: 'LINK_ONLY' | 'CONTRACT_REQUIRED';
+  ready: boolean;
+  reason: string;
+}
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  displayName: string;
+  role: UserRole;
+  amphoeCode?: string | null;
+  organizationIds?: string[];
+}
+
+export interface OrganizationItem {
+  id: string;
+  name: string;
+  amphoeCode: string;
+  contactName?: string | null;
+  contactPhone?: string | null;
+  otopRegistrationRef?: string | null;
+  amphoe?: { code: string; nameTh: string };
+}
+
+export interface ServiceEventItem {
+  id: string;
+  type: string;
+  fromStatus?: RequestStatus | null;
+  toStatus?: RequestStatus | null;
+  note?: string | null;
+  createdAt: string;
+}
+
+export interface ServiceRequestItem {
+  id: string;
+  organizationId: string;
+  serviceType: ServiceType;
+  status: RequestStatus;
+  subject: string;
+  description: string;
+  submittedAt: string;
+  organization?: { id: string; name: string; amphoeCode: string };
+  events?: ServiceEventItem[];
+  attachments?: Array<{ id: string; originalName: string; contentType: string; sizeBytes: number }>;
+}
+
+export interface DashboardSummary {
+  organizationCount: number;
+  totalRequests: number;
+  byStatus: Record<string, number>;
+  byServiceType: Record<string, number>;
+}
+
+async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers || {});
+  if (init.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  let res = await fetch(`${API_BASE_URL}${path}`, {
+    ...init,
+    headers,
+    credentials: 'include',
+    cache: 'no-store',
+  });
+
+  if (res.status === 401 && !['/auth/login', '/auth/refresh', '/auth/logout'].includes(path)) {
+    const refresh = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+      cache: 'no-store',
+    }).catch(() => null);
+    if (refresh?.ok) {
+      res = await fetch(`${API_BASE_URL}${path}`, {
+        ...init,
+        headers,
+        credentials: 'include',
+        cache: 'no-store',
+      });
+    }
+  }
+
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const message = json?.error?.message || `คำขอผิดพลาด (${res.status})`;
+    throw new Error(message);
+  }
+  return json as T;
+}
+
+export async function fetchAreas(): Promise<AreaItem[]> {
+  try {
+    const json = await apiRequest<{ data: AreaItem[] }>('/areas');
+    return Array.isArray(json?.data) ? json.data : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchOhkStatus(): Promise<OhkStatus | null> {
+  try {
+    return await apiRequest<OhkStatus>('/ohk/status');
+  } catch {
+    return null;
+  }
+}
+
+export async function login(email: string, password: string): Promise<{ user: AuthUser }> {
+  const json = await apiRequest<{ data: { user: AuthUser } }>('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+  return json.data;
+}
+
+export async function logout(): Promise<void> {
+  await apiRequest('/auth/logout', { method: 'POST' });
+}
+
+export async function getMe(): Promise<AuthUser | null> {
+  try {
+    const json = await apiRequest<{ data: AuthUser }>('/auth/me');
+    return json.data;
+  } catch {
+    return null;
+  }
+}
+
+export async function listOrganizations(): Promise<OrganizationItem[]> {
+  const json = await apiRequest<{ data: OrganizationItem[] }>('/organizations?limit=50');
+  return json.data || [];
+}
+
+export async function createOrganization(payload: {
+  name: string;
+  amphoeCode: string;
+  contactName?: string;
+  contactPhone?: string;
+  otopRegistrationRef?: string;
+}): Promise<OrganizationItem> {
+  const json = await apiRequest<{ data: OrganizationItem }>('/organizations', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return json.data;
+}
+
+export async function listServiceRequests(status?: string): Promise<ServiceRequestItem[]> {
+  const qs = status ? `?status=${encodeURIComponent(status)}&limit=50` : '?limit=50';
+  const json = await apiRequest<{ data: ServiceRequestItem[] }>(`/service-requests${qs}`);
+  return json.data || [];
+}
+
+export async function getServiceRequest(requestId: string): Promise<ServiceRequestItem> {
+  const json = await apiRequest<{ data: ServiceRequestItem }>(`/service-requests/${requestId}`);
+  return json.data;
+}
+
+export async function createServiceRequest(
+  payload: {
+    organizationId: string;
+    serviceType: ServiceType;
+    subject: string;
+    description: string;
+  },
+  idempotencyKey?: string
+): Promise<ServiceRequestItem> {
+  const json = await apiRequest<{ data: ServiceRequestItem }>('/service-requests', {
+    method: 'POST',
+    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    body: JSON.stringify(payload),
+  });
+  return json.data;
+}
+
+
+export async function uploadAttachment(serviceRequestId: string, file: File): Promise<{ id: string; originalName: string }> {
+  const metadata = await apiRequest<{ data: { id: string } }>('/attachments', {
+    method: 'POST',
+    body: JSON.stringify({
+      serviceRequestId,
+      originalName: file.name,
+      contentType: file.type,
+      sizeBytes: file.size,
+    }),
+  });
+  const response = await fetch(`${API_BASE_URL}/attachments/${metadata.data.id}/content`, {
+    method: 'PUT',
+    headers: { 'Content-Type': file.type },
+    body: file,
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result?.error?.message || `อัปโหลดไฟล์ไม่สำเร็จ (${response.status})`);
+  }
+  return { id: metadata.data.id, originalName: file.name };
+}
+
+export async function updateServiceRequest(
+  requestId: string,
+  payload: { status?: RequestStatus; note?: string },
+  idempotencyKey?: string
+): Promise<ServiceRequestItem> {
+  const json = await apiRequest<{ data: ServiceRequestItem }>(`/service-requests/${requestId}`, {
+    method: 'PATCH',
+    headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    body: JSON.stringify(payload),
+  });
+  return json.data;
+}
+
+export async function getDashboardSummary(): Promise<DashboardSummary> {
+  const json = await apiRequest<{ data: DashboardSummary }>('/dashboard/summary');
+  return json.data;
+}
+
+export async function saveLandingDraft(payload: {
+  slug: string;
+  title: string;
+  locale: string;
+  content: Record<string, unknown>;
+}): Promise<{ id: string; version: number; status: string }> {
+  const json = await apiRequest<{ data: { id: string; version: number; status: string } }>('/landing/drafts', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return json.data;
+}
+
+export async function publishLandingPage(id: string): Promise<{ id: string; status: string; version: number }> {
+  const json = await apiRequest<{ data: { id: string; status: string; version: number } }>(`/landing/${id}/publish`, {
+    method: 'POST',
+  });
+  return json.data;
+}
+
+
+export interface RagAdminDocument {
+  id: string;
+  title: string;
+  sourceUri?: string | null;
+  sourceType: string;
+  visibility: 'PUBLIC' | 'STAFF';
+  amphoeCode?: string | null;
+  ingestStatus: string;
+  createdAt: string;
+  _count?: { chunks: number };
+  chunkCount: number;
+}
+
+export async function listRagDocuments(): Promise<RagAdminDocument[]> {
+  const json = await apiRequest<{ data: Array<Omit<RagAdminDocument, 'chunkCount'> & { _count: { chunks: number } }> }>('/admin/rag/documents');
+  return json.data.map((doc) => ({ ...doc, chunkCount: doc._count?.chunks || 0 }));
+}
+
+export async function createRagDocument(payload: {
+  title: string;
+  sourceUri?: string;
+  visibility: 'PUBLIC' | 'STAFF';
+  amphoeCode?: string | null;
+  content: string;
+}): Promise<RagAdminDocument> {
+  const json = await apiRequest<{ data: RagAdminDocument }>('/admin/rag/documents', { method: 'POST', body: JSON.stringify(payload) });
+  return json.data;
+}
+
+export async function approveRagDocument(id: string): Promise<void> {
+  await apiRequest(`/admin/rag/documents/${id}/approve`, { method: 'POST' });
+}
+
+export async function rejectRagDocument(id: string): Promise<void> {
+  await apiRequest(`/admin/rag/documents/${id}/reject`, { method: 'POST' });
+}
+
+export interface RagCitation {
+  documentId: string;
+  title: string;
+  sourceType: string;
+  sourceUri?: string | null;
+}
+
+export interface RagQueryResult {
+  found: boolean;
+  audience: 'PUBLIC' | 'STAFF';
+  answer: string;
+  citations: RagCitation[];
+}
+
+export async function queryRag(payload: {
+  query: string;
+  audience?: 'PUBLIC' | 'STAFF';
+  amphoeCode?: string;
+}): Promise<RagQueryResult> {
+  const json = await apiRequest<{ data: RagQueryResult }>('/rag/query', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return json.data;
+}

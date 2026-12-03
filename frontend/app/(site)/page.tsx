@@ -1,5 +1,6 @@
 import { fetchAreas } from '../lib/api';
 import ServiceDirectory from '../components/ServiceDirectory';
+import FeaturedProductsCarousel from '../components/FeaturedProductsCarousel';
 
 export default async function HomePage() {
   const areas = await fetchAreas();
@@ -33,6 +34,7 @@ export default async function HomePage() {
         </div>
       </section>
       <ServiceDirectory />
+      <FeaturedProductsCarousel />
       <section className="lower">
         <article className="journey">
           <h2>⚐　เส้นทางของฉัน</h2>

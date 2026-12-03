@@ -252,10 +252,16 @@ model OhkShopLink {
   url               String       @db.VarChar(2048)
   externalProductId String?      @db.VarChar(120)
   syncStatus        String       @default("LINK_ONLY") @db.VarChar(24)
+  description       String?      @db.VarChar(500)
+  imageUrl          String?      @db.VarChar(2048)
+  featured          Boolean      @default(false)
+  published         Boolean      @default(false)
+  sortOrder         Int          @default(0)
   lastSyncedAt      DateTime?
   organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdAt         DateTime     @default(now())
 
+  @@index([organizationId, published, featured, sortOrder])
   @@index([organizationId, createdAt])
 }
 

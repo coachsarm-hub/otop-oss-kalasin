@@ -92,6 +92,7 @@ export default function AdminHome() {
         <a href="#requests">คำขอรับบริการ</a>
         <a href="/admin/landing">Landing Page</a>
         <a href="/admin/knowledge">คลังความรู้ RAG</a>
+        {user && ['SYSTEM_ADMIN', 'AMPHOE_OFFICER'].includes(user.role) && <a href="/admin/good-kalasin">ของดีกาฬสินธุ์ • สินค้าแนะนำ</a>}
         <a href="#ohk">OHK Shop</a>
         <a href="/requests">พอร์ทัลผู้ประกอบการ</a>
         <div className="side-note">
@@ -131,6 +132,10 @@ export default function AdminHome() {
             </a>
           )}
         </header>
+
+        {user && ['SYSTEM_ADMIN', 'AMPHOE_OFFICER'].includes(user.role) && (
+          <div className="portal-actions"><a className="mini-btn" href="/admin/good-kalasin">จัดการของดีกาฬสินธุ์และสินค้าแนะนำ →</a></div>
+        )}
 
         {!user && (
           <div className="notice">

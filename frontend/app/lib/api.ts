@@ -55,6 +55,47 @@ export interface OrganizationItem {
   amphoe?: { code: string; nameTh: string };
 }
 
+export interface FeaturedOhkProduct {
+  id: string;
+  organizationId?: string;
+  productName: string;
+  url: string;
+  description?: string | null;
+  imageUrl?: string | null;
+  featured: boolean;
+  published: boolean;
+  sortOrder: number;
+  organization: { id?: string; name: string; amphoeCode: string; amphoe?: { nameTh: string } };
+}
+
+export async function listFeaturedOhkProducts(manage = false): Promise<FeaturedOhkProduct[]> {
+  const path = manage ? '/ohk/featured/manage' : '/ohk/featured';
+  const json = await apiRequest<{ data: FeaturedOhkProduct[] }>(path);
+  return json.data || [];
+}
+
+export async function listFeaturedProductOrganizations(): Promise<OrganizationItem[]> {
+  const json = await apiRequest<{ data: OrganizationItem[] }>('/ohk/featured/manage/organizations');
+  return json.data || [];
+}
+
+export async function createFeaturedOhkProduct(payload: {
+  organizationId: string; productName: string; url: string; description?: string;
+  imageUrl?: string; featured?: boolean; published?: boolean; sortOrder?: number;
+}): Promise<FeaturedOhkProduct> {
+  const json = await apiRequest<{ data: FeaturedOhkProduct }>('/ohk/featured/manage', { method: 'POST', body: JSON.stringify(payload) });
+  return json.data;
+}
+
+export async function updateFeaturedOhkProduct(id: string, payload: Partial<Pick<FeaturedOhkProduct, 'productName' | 'url' | 'description' | 'imageUrl' | 'featured' | 'published' | 'sortOrder'>>): Promise<FeaturedOhkProduct> {
+  const json = await apiRequest<{ data: FeaturedOhkProduct }>(`/ohk/featured/manage/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+  return json.data;
+}
+
+export async function reorderFeaturedOhkProducts(ids: string[]): Promise<void> {
+  await apiRequest('/ohk/featured/manage/reorder', { method: 'POST', body: JSON.stringify({ ids }) });
+}
+
 export interface ServiceEventItem {
   id: string;
   type: string;

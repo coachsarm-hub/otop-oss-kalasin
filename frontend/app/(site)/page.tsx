@@ -13,19 +13,6 @@ export default async function HomePage() {
 
   return (
     <main className="site-shell">
-      <header className="topbar">
-        <a className="brand" href="/">
-          ◇ OTOP <small>One Stop Service</small>
-        </a>
-        <nav>
-          <a href="#services">บริการ 4 ด้าน</a>
-          <a href="#shop">OHK Shop</a>
-          <a href="/admin">สำหรับเจ้าหน้าที่</a>
-        </nav>
-        <a className="login" href="/login">
-          เข้าสู่ระบบ / บัญชี
-        </a>
-      </header>
       <section className="hero">
         <div className="hero-copy">
           <p className="eyebrow">

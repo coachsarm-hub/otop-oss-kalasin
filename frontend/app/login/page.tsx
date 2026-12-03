@@ -29,10 +29,6 @@ export default function LoginPage() {
 
   return (
     <main className="portal-shell">
-      <header className="topbar">
-        <a className="brand" href="/">◇ OTOP <small>One Stop Service</small></a>
-        <nav><a href="/">หน้าหลัก</a><a href="/requests">คำขอรับบริการ</a></nav>
-      </header>
       <section className="panel" style={{ maxWidth: 520, margin: '64px auto', width: '100%' }}>
         <p className="eyebrow">OTOP ONE STOP SERVICE • กาฬสินธุ์</p>
         <h1>เข้าสู่ระบบ</h1>

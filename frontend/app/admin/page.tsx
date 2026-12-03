@@ -84,9 +84,7 @@ export default function AdminHome() {
   return (
     <main className="admin-shell">
       <aside className="admin-side">
-        <a className="brand" href="/">
-          ◇ OTOP <small>One Stop Service</small>
-        </a>
+        <a className="brand" href="/" aria-label="OTOP กาฬสินธุ์ วิถีศิลป์ไทย หน้าแรก"><img className="brand-logo" src="/images/otop-kalasin-logo.png" alt="OTOP กาฬสินธุ์ วิถีศิลป์ไทย One Stop Service" /></a>
         <p>ADMIN CONSOLE</p>
         <a className="active" href="/admin">
           ภาพรวม

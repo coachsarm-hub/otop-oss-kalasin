@@ -160,30 +160,14 @@ export default function RequestsPortalPage() {
 
   return (
     <main className="portal-shell">
-      <header className="topbar">
-        <a className="brand" href="/">
-          ◇ OTOP <small>One Stop Service</small>
-        </a>
-        <nav>
-          <a href="/">หน้าหลัก</a>
-          <a href="/requests">คำขอรับบริการ</a>
-          <a href="/admin">สำหรับเจ้าหน้าที่</a>
-        </nav>
-        {user ? (
-          <button type="button" className="login" onClick={handleLogout}>
-            ออกจากระบบ ({user.displayName})
-          </button>
-        ) : (
-          <a className="login" href="/login">
-            เข้าสู่ระบบ
-          </a>
-        )}
-      </header>
 
       <section className="portal-head">
         <p className="eyebrow">SERVICE PORTAL • กาฬสินธุ์</p>
         <h1>ศูนย์ยื่นคำขอรับบริการและติดตามสถานะ</h1>
         <p>ครอบคลุมบริการ 4 ด้าน สำหรับผู้ประกอบการ OTOP ทั้ง 18 อำเภอ</p>
+        <div className="portal-actions">
+          {user ? <button className="mini-btn" type="button" onClick={handleLogout}>ออกจากระบบ ({user.displayName})</button> : <a className="mini-btn" href="/login">เข้าสู่ระบบ</a>}
+        </div>
       </section>
 
       {loading && <div className="panel">กำลังโหลดข้อมูล...</div>}

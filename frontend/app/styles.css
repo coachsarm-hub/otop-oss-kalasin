@@ -79,3 +79,44 @@
 .hero .button:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(98,49,20,.16)}
 @media(max-width:900px){.hero{min-height:650px}.hero-copy{padding:28px 24px}.hero-image{min-height:0;height:300px;background-position:center 50%;clip-path:none;border-top:1px solid rgba(157,99,48,.14)}}
 @media(max-width:430px){.hero{min-height:660px}.hero-copy{padding:24px 20px}.hero-image{height:275px;background-position:center 50%}}
+
+
+/* Responsive OTOP app navigation */
+.site-navigation{position:sticky;top:10px;z-index:55;max-width:1500px;margin:12px auto 0;padding:0 22px}
+.site-navigation .topbar{position:relative;min-height:68px}
+.brand{display:flex;align-items:center;flex:none}
+.brand-logo{display:block;width:auto;height:auto;max-width:170px;max-height:56px;object-fit:contain;border-radius:8px}
+.top-nav{align-items:center}
+.top-nav a{display:flex;align-items:center;gap:7px}
+.top-nav a svg{display:none}
+.top-nav a:hover{color:#b64418}
+.mobile-menu-toggle{display:none}
+.mobile-bottom-nav{display:none}
+.nav-install{display:flex;align-items:center;gap:8px;border:1px solid #ead7c7;border-radius:12px;padding:11px 13px;background:#fffaf4;color:#8c3516;font:inherit;font-weight:700;cursor:pointer}
+.ios-install-help{max-width:330px;margin:0;padding:12px 14px;background:#fff7e9;border:1px solid #f1d9ba;border-radius:12px;color:#5a432e;font-size:13px;line-height:1.65}
+@media(max-width:900px){
+  body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+  .site-navigation{top:0;margin:0 auto;padding:8px 8px 0}
+  .site-navigation .topbar{height:64px;min-height:64px;padding:0 12px;border-radius:16px;background:rgba(255,253,251,.97);backdrop-filter:blur(14px);box-shadow:0 5px 20px rgba(50,35,20,.10)}
+  .brand-logo{max-width:126px;max-height:54px}
+  .mobile-menu-toggle{display:flex;align-items:center;justify-content:center;gap:5px;min-width:62px;height:44px;padding:0 10px;border:1px solid #ead8c7;border-radius:12px;background:#fff;color:#102b55;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+  .mobile-menu-toggle svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+  .topbar nav.top-nav{display:none}
+  .topbar nav.top-nav.is-open{position:absolute;top:calc(100% + 8px);left:0;right:0;display:flex;align-items:stretch;flex-direction:column;gap:4px;padding:12px;background:#fffdfb;border:1px solid #efe2d5;border-radius:16px;box-shadow:0 16px 36px rgba(33,28,20,.16)}
+  .top-nav a{min-height:46px;padding:9px 10px;border-radius:10px;font-size:15px}
+  .top-nav a svg{display:block;width:20px;height:20px;color:#ae451d}
+  .top-nav a:hover{background:#fff5e8}
+  .nav-install{justify-content:flex-start;min-height:44px;border:0;background:#fff4e6;font-size:14px}
+  .ios-install-help{max-width:none}
+  .mobile-bottom-nav{position:fixed;left:0;right:0;bottom:0;z-index:50;display:flex;justify-content:space-around;gap:4px;padding:7px 8px calc(7px + env(safe-area-inset-bottom));border-top:1px solid #eadfd3;background:rgba(255,253,250,.97);backdrop-filter:blur(16px);box-shadow:0 -6px 22px rgba(45,31,18,.08)}
+  .mobile-bottom-nav a{display:flex;min-width:0;flex:1;align-items:center;flex-direction:column;gap:3px;padding:4px 2px;border-radius:10px;color:#53627a;text-decoration:none;font-size:10px;line-height:1.2}
+  .mobile-bottom-nav a svg{width:21px;height:21px}
+  .mobile-bottom-nav a[aria-current="page"]{color:#ad421a;font-weight:700;background:#fff5e9}
+  .rag-widget-root{right:12px;bottom:calc(82px + env(safe-area-inset-bottom));gap:8px}
+  .rag-drawer{height:min(480px,calc(100dvh - 170px - env(safe-area-inset-bottom)))}
+}
+@media(max-width:430px){.site-navigation .topbar{height:60px;min-height:60px}.brand-logo{max-width:108px;max-height:50px}.mobile-menu-toggle{height:42px}.mobile-bottom-nav a{font-size:9px}.rag-fab{padding:11px 15px;font-size:13px}}
+@media(prefers-reduced-motion:no-preference){.top-nav a,.mobile-bottom-nav a,.mobile-menu-toggle{transition:background-color .18s ease,color .18s ease,transform .18s ease}.mobile-bottom-nav a:active,.mobile-menu-toggle:active{transform:scale(.97)}}
+
+.portal-actions{display:flex;justify-content:flex-end;margin-top:12px}
+.portal-actions .mini-btn{text-decoration:none;font:inherit;font-size:13px}

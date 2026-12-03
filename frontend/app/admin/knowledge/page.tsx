@@ -53,7 +53,6 @@ export default function KnowledgeAdminPage() {
   if (!editors.includes(user.role)) return <main className="portal-shell"><section className="panel"><h1>ไม่มีสิทธิ์เข้าถึง</h1><p>บัญชีนี้ไม่มีสิทธิ์จัดการคลังความรู้</p><button className="button outline" onClick={() => router.push('/admin')}>กลับหน้า Admin</button></section></main>;
 
   return <main className="portal-shell">
-    <header className="topbar"><a className="brand" href="/">◇ OTOP <small>One Stop Service</small></a><nav><a href="/admin">Admin</a><a href="/requests">พอร์ทัลผู้ประกอบการ</a></nav></header>
     <section className="portal-head"><p className="eyebrow">ADMIN • KNOWLEDGE BASE</p><h1>จัดการคลังความรู้ RAG</h1><p>ส่งข้อมูลเข้าตรวจทาน กำหนดการมองเห็น และเผยแพร่เมื่อได้รับอนุมัติ</p></section>
     {error && <div className="panel form-error" role="alert">{error}</div>}{notice && <div className="panel form-success">{notice}</div>}
     <div className="portal-grid">

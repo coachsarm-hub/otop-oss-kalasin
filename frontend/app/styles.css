@@ -130,5 +130,73 @@
 .hero-image img{display:block;width:100%;height:100%;min-height:inherit;object-fit:cover;object-position:center 52%}
 @media(max-width:900px){.hero-image img{position:absolute;inset:0;width:100%;height:100%;min-height:0}}
 
+/* Service details and district contact dialog */
+.service-card-button{position:relative;cursor:pointer;text-align:left;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.service-card-button:hover,.service-card-button:focus-visible{transform:translateY(-3px);border-color:#d8a17f;box-shadow:0 12px 28px rgba(89,48,20,.12);outline:none}
+.service-card-button:focus-visible{outline:3px solid rgba(183,70,27,.28);outline-offset:3px}
+.service-card-button>b{font-size:0;flex:none;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:#fff3e8;color:#b64418;font-size:23px}
+.service-modal-backdrop{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(12,28,54,.58);backdrop-filter:blur(7px);animation:serviceFadeIn .16s ease-out}
+.service-modal{width:min(760px,100%);max-height:min(88dvh,820px);overflow:auto;border:1px solid #eadbcd;border-radius:24px;background:#fffaf4;box-shadow:0 28px 90px rgba(9,25,47,.30);animation:serviceRise .2s ease-out}
+.service-modal-header{position:relative;display:flex;align-items:center;gap:17px;padding:25px 28px;color:#fff;background:linear-gradient(125deg,#102b55,#193e70 70%,#245180)}
+.service-modal-icon{width:58px;height:58px;flex:none;display:grid;place-items:center;border:1px solid rgba(255,255,255,.28);border-radius:18px;background:rgba(255,255,255,.10);color:#ffd7b8;font-size:32px}
+.service-modal-header small{color:#e5c5a8;font-size:10px;font-weight:800;letter-spacing:1.4px}
+.service-modal-header h2{margin:4px 0;font-size:25px;line-height:1.35}
+.service-modal-header p{margin:0;color:#dce6f3;font-size:14px}
+.service-modal-close{margin-left:auto;align-self:flex-start;width:40px;height:40px;flex:none;border:1px solid rgba(255,255,255,.28);border-radius:50%;background:rgba(255,255,255,.08);color:#fff;font-size:27px;line-height:1;cursor:pointer}
+.service-modal-close:hover{background:rgba(255,255,255,.2)}
+.service-modal-body{padding:26px 28px 28px}
+.service-modal-description{margin:0 0 20px;color:#263d5e;font-size:17px;line-height:1.75}
+.service-info-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:14px}
+.service-info-card{padding:19px 20px;border:1px solid #ecdfd2;border-radius:17px;background:#fff;box-shadow:0 5px 16px rgba(70,45,23,.045)}
+.service-info-card h3{margin:0 0 12px;color:#102b55;font-size:16px}
+.service-info-card ol{display:grid;gap:9px;margin:0;padding-left:22px;color:#455873;font-size:14px;line-height:1.55}
+.service-info-card li::marker{color:#ba4c20;font-weight:800}
+.service-prepare{background:linear-gradient(145deg,#fff5e9,#fffdfb)}
+.service-prepare p{margin:0;color:#455873;font-size:14px;line-height:1.7}
+.service-prepare small{display:block;margin-top:12px;color:#8a6b50;font-size:12px;line-height:1.5}
+.service-modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}
+.service-modal-actions .button,.district-contact-actions .button{border:0;font:inherit;font-weight:700;cursor:pointer}
+.service-modal-actions .outline,.district-contact-actions .outline{border:1px solid #c65a2c}
+.district-search-label{display:block;margin-bottom:7px;color:#263d5e;font-size:14px;font-weight:700}
+.district-search{width:100%;padding:13px 15px;border:1px solid #d9cabb;border-radius:13px;background:#fff;color:#102b55;font:inherit;outline:none}
+.district-search:focus{border-color:#b64418;box-shadow:0 0 0 3px rgba(182,68,24,.13)}
+.district-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-height:230px;overflow:auto;margin-top:12px;padding:2px}
+.district-option{display:flex;align-items:center;justify-content:space-between;gap:7px;min-height:42px;padding:9px 11px;border:1px solid #ecdfd2;border-radius:11px;background:#fff;color:#243b5d;text-align:left;font:inherit;font-size:13px;cursor:pointer}
+.district-option:hover,.district-option.is-selected{border-color:#d7865e;background:#fff2e8;color:#9e3e19}
+.district-option b{color:#b64418}
+.district-empty{grid-column:1/-1;margin:5px;padding:14px;color:#64748b;text-align:center}
+.district-contact-card{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:17px;padding:19px;border:1px solid #e7d8c6;border-radius:17px;background:linear-gradient(125deg,#fff4e7,#fffdfb)}
+.district-contact-card small{color:#80674f;font-size:11px;line-height:1.55}
+.district-contact-card h3{margin:6px 0;color:#102b55;font-size:17px}
+.district-contact-card p{margin:4px 0 7px;color:#334b6b;font-size:13px}
+.district-contact-actions{display:flex;flex:none;flex-direction:column;gap:8px}
+.district-contact-actions .button{justify-content:center;min-width:112px;padding:10px 13px;text-align:center}
+.district-contact-actions .is-disabled{opacity:.42;pointer-events:none}
+.official-contact-link{display:inline-block;margin-top:12px;color:#a5411d;font-size:13px;font-weight:700;text-decoration:none}
+.official-contact-link:hover{text-decoration:underline}
+@keyframes serviceFadeIn{from{opacity:0}to{opacity:1}}
+@keyframes serviceRise{from{opacity:0;transform:translateY(12px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:640px){
+ .service-modal-backdrop{align-items:flex-end;padding:0;background:rgba(12,28,54,.52)}
+ .service-modal{width:100%;max-height:92dvh;border-radius:24px 24px 0 0;border-bottom:0;padding-bottom:env(safe-area-inset-bottom)}
+ .service-modal-header{gap:12px;padding:20px 18px;border-radius:23px 23px 0 0}
+ .service-modal-icon{width:48px;height:48px;border-radius:15px;font-size:27px}
+ .service-modal-header h2{font-size:20px;padding-right:6px}
+ .service-modal-header p{font-size:12px}
+ .service-modal-header small{font-size:9px;letter-spacing:1px}
+ .service-modal-close{width:36px;height:36px;font-size:24px}
+ .service-modal-body{padding:19px 16px 22px}
+ .service-modal-description{font-size:15px;line-height:1.7}
+ .service-info-grid{grid-template-columns:1fr;gap:10px}
+ .service-info-card{padding:16px}
+ .service-modal-actions{justify-content:stretch}
+ .service-modal-actions .button{flex:1;justify-content:center;padding:12px 10px;text-align:center;font-size:14px}
+ .district-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:190px}
+ .district-contact-card{align-items:stretch;flex-direction:column;padding:16px}
+ .district-contact-actions{flex-direction:row}
+ .district-contact-actions .button{flex:1}
+}
+@media(prefers-reduced-motion:reduce){.service-modal-backdrop,.service-modal{animation:none}.service-card-button{transition:none}}
+
 .portal-actions{display:flex;justify-content:flex-end;margin-top:12px}
 .portal-actions .mini-btn{text-decoration:none;font:inherit;font-size:13px}

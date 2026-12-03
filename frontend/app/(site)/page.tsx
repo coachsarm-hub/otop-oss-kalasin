@@ -1,11 +1,5 @@
 import { fetchAreas } from '../lib/api';
-
-const services = [
-  ['◇', 'พัฒนาผลิตภัณฑ์', 'ยกระดับสินค้าให้โดดเด่น มีมูลค่าเพิ่ม'],
-  ['♙', 'มาตรฐานสินค้า', 'เตรียมความพร้อมและขอรับคำแนะนำ'],
-  ['◎', 'แหล่งทุน', 'ค้นหาโครงการสนับสนุนที่เหมาะสม'],
-  ['↗', 'ตลาดและประชาสัมพันธ์', 'เชื่อมช่องทางขายและกิจกรรมตลาด'],
-];
+import ServiceDirectory from '../components/ServiceDirectory';
 
 export default async function HomePage() {
   const areas = await fetchAreas();
@@ -38,18 +32,7 @@ export default async function HomePage() {
           <img src="/images/otop-kalasin-landing.png" alt="ผลิตภัณฑ์ชุมชนกาฬสินธุ์ ผ้าแพรวา กาแฟดริป 456 Coffee และอาหารพื้นถิ่น พร้อมผู้แทนชุมชน" />
         </div>
       </section>
-      <section className="services" id="services">
-        {services.map(([icon, title, text]) => (
-          <article className="service-card" key={title}>
-            <span>{icon}</span>
-            <div>
-              <h2>{title}</h2>
-              <p>{text}</p>
-            </div>
-            <b>›</b>
-          </article>
-        ))}
-      </section>
+      <ServiceDirectory />
       <section className="lower">
         <article className="journey">
           <h2>⚐　เส้นทางของฉัน</h2>

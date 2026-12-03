@@ -26,6 +26,13 @@ const createUserSchema = z.object({
   amphoeCode: z.string().trim().max(10).optional(),
 });
 
+const CENTRAL_OFFICER_CREATABLE_ROLES = new Set([
+  'ENTREPRENEUR',
+  'AMPHOE_OFFICER',
+  'PROVINCE_OFFICER',
+  'CONTENT_EDITOR',
+]);
+
 const grantSchema = z.object({
   permission: z.string().trim().min(2).max(100),
   scopeType: z.enum(['GLOBAL', 'PROVINCE', 'AMPHOE', 'ORGANIZATION']),
@@ -59,6 +66,9 @@ usersRouter.get('/', validateQuery(listQuerySchema), async (req, res, next) => {
 usersRouter.post('/', requireRoles('SYSTEM_ADMIN', 'CENTRAL_OFFICER'), validateBody(createUserSchema), async (req, res, next) => {
   try {
     const { email, displayName, password, role, amphoeCode } = req.validatedBody;
+    if (req.user.role === 'CENTRAL_OFFICER' && !CENTRAL_OFFICER_CREATABLE_ROLES.has(role)) {
+      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'เจ้าหน้าที่ส่วนกลางไม่มีสิทธิ์สร้างบัญชีบทบาทนี้' } });
+    }
     if (role === 'AMPHOE_OFFICER' && !amphoeCode) {
       return res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'เจ้าหน้าที่อำเภอต้องระบุ amphoeCode' } });
     }

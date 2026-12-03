@@ -36,6 +36,7 @@
    - ก่อนเปิดให้ผู้ทดสอบเข้า ให้รันใน backend service shell: `npm run db:deploy` แล้ว `npm run db:seed`
    - สร้างบัญชีผู้ดูแลระบบครั้งแรกด้วย environment ชั่วคราว `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` (อย่างน้อย 12 ตัวอักษร) และเลือกได้ `BOOTSTRAP_ADMIN_NAME`; รัน `npm run db:bootstrap-admin` หนึ่งครั้ง แล้วลบค่า bootstrap password ออกจาก environment ทันที
    - bootstrap จะยกเลิกหากมี SYSTEM_ADMIN ใช้งานอยู่แล้ว หรืออีเมลถูกใช้แล้ว
+   - บัญชีทดสอบแบบชั่วคราว (ไม่สร้าง SYSTEM_ADMIN): หลังเข้าสู่ระบบ Railway Console แล้วตั้ง `TEST_USERS_SEED_SECRET` และ `TEST_USERS_SEED_SECRET_CONFIRM` เป็นค่าเดียวกันที่สุ่มใหม่อย่างน้อย 32 ตัวอักษร และ `TEST_USERS_LOGIN_URL` เป็น URL ของระบบที่ทดสอบ จากนั้นรัน `npm run db:seed-test-users` เพียงครั้งเดียว เก็บผลลัพธ์รหัสผ่านไว้ในที่ปลอดภัย แล้วลบตัวแปร secret ทั้งสองทันที สคริปต์สร้าง ENTREPRENEUR, AMPHOE_OFFICER (4601), PROVINCE_OFFICER, CENTRAL_OFFICER และ CONTENT_EDITOR โดยใช้อีเมล example.com; ไม่สร้าง SYSTEM_ADMIN และจะหยุดหากไม่มี SYSTEM_ADMIN ที่ใช้งานอยู่
 
 5. **ตั้งค่า Background Worker**
    - Root directory: `backend`

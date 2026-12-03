@@ -127,6 +127,8 @@
   .hero-image{position:relative;inset:auto;height:auto;min-height:300px;background-position:center 52%;clip-path:none;border-top:1px solid rgba(157,99,48,.14)}
 }
 @media(max-width:430px){.site-navigation .brand-logo{max-width:118px;max-height:48px}.hero-image{min-height:275px}}
+.hero-image img{display:block;width:100%;height:100%;min-height:inherit;object-fit:cover;object-position:center 52%}
+@media(max-width:900px){.hero-image img{position:absolute;inset:0;width:100%;height:100%;min-height:0}}
 
 .portal-actions{display:flex;justify-content:flex-end;margin-top:12px}
 .portal-actions .mini-btn{text-decoration:none;font:inherit;font-size:13px}

@@ -20,6 +20,7 @@ const startSchema = z.discriminatedUnion('identityType', [
     displayName: z.string().trim().min(2).max(120),
     serviceType: z.enum(['PRODUCT_DEVELOPMENT', 'STANDARDS', 'FUNDING', 'MARKET_ACCESS']).optional(),
     consent: z.literal(true),
+    humanConfirmed: z.literal(true),
   }),
   z.object({
     identityType: z.literal('GENERAL'),
@@ -28,6 +29,7 @@ const startSchema = z.discriminatedUnion('identityType', [
     phone: z.string().trim().regex(/^[0-9+()\-\s]{8,24}$/),
     serviceType: z.enum(['PRODUCT_DEVELOPMENT', 'STANDARDS', 'FUNDING', 'MARKET_ACCESS']).optional(),
     consent: z.literal(true),
+    humanConfirmed: z.literal(true),
   }),
 ]);
 const messageSchema = z.object({ content: z.string().trim().min(2).max(500) });

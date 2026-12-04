@@ -26,6 +26,7 @@ export default function ServiceStartPage() {
   const [amphoeCode, setAmphoeCode] = useState('4601');
   const [service, setService] = useState<ServiceType | ''>('');
   const [consent, setConsent] = useState(false);
+  const [humanConfirmed, setHumanConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -43,9 +44,9 @@ export default function ServiceStartPage() {
     event.preventDefault(); setBusy(true); setError('');
     try {
       if (identityType === 'ENTREPRENEUR') {
-        await startServiceChat({ identityType, registrationRef, displayName, consent: true, ...(service ? { serviceType: service } : {}) });
+        await startServiceChat({ identityType, registrationRef, displayName, consent: true, humanConfirmed: true, ...(service ? { serviceType: service } : {}) });
       } else {
-        await startServiceChat({ identityType, amphoeCode, displayName, phone, consent: true, ...(service ? { serviceType: service } : {}) });
+        await startServiceChat({ identityType, amphoeCode, displayName, phone, consent: true, humanConfirmed: true, ...(service ? { serviceType: service } : {}) });
       }
       const query = service ? `?service=${service}` : '';
       router.replace(`/service-chat${query}`);
@@ -73,9 +74,13 @@ export default function ServiceStartPage() {
           <label>เบอร์โทรศัพท์<input required type="tel" inputMode="tel" autoComplete="tel" minLength={8} maxLength={24} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="08x-xxx-xxxx" /></label>
         </>}
         <label>หัวข้อบริการ (เลือกภายหลังก็ได้)<select value={service} onChange={(e) => setService(e.target.value as ServiceType | '')}><option value="">ขอคำแนะนำทั่วไป</option>{SERVICE_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.title}</option>)}</select></label>
-        <label className="chat-consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} required /><span>ยินยอมให้ระบบจัดเก็บชื่อ ข้อมูลติดต่อ และประวัติการสนทนา เพื่อให้บริการและประสานงานกับเจ้าหน้าที่</span></label>
+        <section className="service-confirmations" aria-label="การยินยอมและยืนยันผู้ใช้">
+          <p className="confirmation-heading">ยืนยันก่อนเข้าใช้บริการ</p>
+          <label className="chat-consent confirmation-card"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} required /><span><strong>ยินยอมให้จัดเก็บข้อมูล</strong><small>จัดเก็บชื่อ ข้อมูลติดต่อ และประวัติการสนทนาเพื่อให้บริการและประสานงานกับเจ้าหน้าที่</small></span></label>
+          <label className="human-confirm confirmation-card"><input type="checkbox" checked={humanConfirmed} onChange={(e) => setHumanConfirmed(e.target.checked)} required /><span className="human-checkmark" aria-hidden="true">✓</span><span><strong>ฉันเป็นผู้ใช้บริการ ไม่ใช่ AI หรือหุ่นยนต์</strong><small>กรุณาทำเครื่องหมายเพื่อยืนยันก่อนเข้าใช้บริการ</small></span></label>
+        </section>
         <p className="privacy-note">ระบบไม่ส่ง OTP ในขั้นตอนนี้ ประวัติจะเชื่อมกับเซสชันในเบราว์เซอร์นี้ หากล้างข้อมูลเว็บไซต์ อาจไม่สามารถเปิดประวัติเดิมได้</p>
-        <button className="button primary" type="submit" disabled={busy || !consent}>{busy ? 'กำลังเริ่มห้องสนทนา…' : 'เริ่มสนทนา →'}</button>
+        <button className="button primary service-enter-button" type="submit" disabled={busy || !consent || !humanConfirmed}>{busy ? 'กำลังเตรียมบริการ…' : 'เข้าใช้บริการ →'}</button>
       </form>
     </section>
   </main>;

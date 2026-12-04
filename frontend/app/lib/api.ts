@@ -382,8 +382,8 @@ export interface ServiceChatSession {
 }
 
 export async function startServiceChat(payload:
-  | { identityType: 'ENTREPRENEUR'; registrationRef: string; displayName: string; serviceType?: ServiceType; consent: true }
-  | { identityType: 'GENERAL'; amphoeCode: string; displayName: string; phone: string; serviceType?: ServiceType; consent: true }
+  | { identityType: 'ENTREPRENEUR'; registrationRef: string; displayName: string; serviceType?: ServiceType; consent: true; humanConfirmed: true }
+  | { identityType: 'GENERAL'; amphoeCode: string; displayName: string; phone: string; serviceType?: ServiceType; consent: true; humanConfirmed: true }
 ): Promise<ServiceChatSession> {
   const json = await apiRequest<{ data: ServiceChatSession }>('/service-chat/session', { method: 'POST', body: JSON.stringify(payload) });
   return json.data;

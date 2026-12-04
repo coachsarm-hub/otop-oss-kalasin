@@ -23,6 +23,19 @@ const createOrgSchema = z.object({
   otopRegistrationRef: z.string().trim().max(120).optional(),
 });
 
+const updateOrgSchema = createOrgSchema.partial().refine((value) => Object.keys(value).length > 0, {
+  message: 'กรุณาระบุข้อมูลที่ต้องการแก้ไข',
+});
+
+function organizationAccessWhere(user) {
+  if (user.role === 'AMPHOE_OFFICER') {
+    return user.amphoeCode ? { amphoeCode: user.amphoeCode } : { id: { in: [] } };
+  }
+  if (['SYSTEM_ADMIN', 'CENTRAL_OFFICER', 'PROVINCE_OFFICER'].includes(user.role)) return {};
+  if (user.role === 'ENTREPRENEUR') return { id: { in: user.organizationIds || [] } };
+  return { id: { in: [] } };
+}
+
 organizationsRouter.get('/', validateQuery(listQuerySchema), async (req, res, next) => {
   try {
     const { amphoeCode, q, cursor, limit } = req.validatedQuery;
@@ -32,7 +45,10 @@ organizationsRouter.get('/', validateQuery(listQuerySchema), async (req, res, ne
       AND: [
         scope,
         amphoeCode ? { amphoeCode } : {},
-        q ? { name: { contains: q, mode: 'insensitive' } } : {},
+        q ? { OR: [
+          { name: { contains: q, mode: 'insensitive' } },
+          { otopRegistrationRef: { contains: q, mode: 'insensitive' } },
+        ] } : {},
       ],
     };
 
@@ -56,7 +72,7 @@ organizationsRouter.get('/', validateQuery(listQuerySchema), async (req, res, ne
 
 organizationsRouter.post(
   '/',
-  requireRoles('ENTREPRENEUR', 'AMPHOE_OFFICER', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER'),
+  requireRoles('ENTREPRENEUR', 'AMPHOE_OFFICER', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER', 'SYSTEM_ADMIN'),
   validateBody(createOrgSchema),
   async (req, res, next) => {
     try {
@@ -102,6 +118,39 @@ organizationsRouter.post(
       return next(error);
     }
   }
+);
+
+organizationsRouter.patch(
+  '/:organizationId',
+  requireRoles('AMPHOE_OFFICER', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER', 'SYSTEM_ADMIN'),
+  validateBody(updateOrgSchema),
+  async (req, res, next) => {
+    try {
+      const id = z.string().uuid().safeParse(req.params.organizationId);
+      if (!id.success) return res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'รหัสกิจการไม่ถูกต้อง' } });
+      const payload = req.validatedBody;
+      const access = organizationAccessWhere(req.user);
+      const current = await prisma.organization.findFirst({ where: { id: id.data, ...access } });
+      if (!current) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'ไม่พบกิจการในพื้นที่ที่มีสิทธิ์จัดการ' } });
+      if (req.user.role === 'AMPHOE_OFFICER' && payload.amphoeCode && payload.amphoeCode !== req.user.amphoeCode) {
+        return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'แก้ไขข้อมูลได้เฉพาะกิจการในอำเภอที่รับผิดชอบ' } });
+      }
+      if (payload.amphoeCode) {
+        const area = await prisma.amphoe.findUnique({ where: { code: payload.amphoeCode }, select: { code: true, active: true } });
+        if (!area?.active) return res.status(422).json({ error: { code: 'INVALID_AMPHOE', message: 'ไม่พบอำเภอที่เปิดใช้งานในระบบ' } });
+      }
+      const updated = await prisma.$transaction(async (tx) => {
+        const row = await tx.organization.update({ where: { id: id.data }, data: payload, include: { amphoe: { select: { code: true, nameTh: true } } } });
+        await recordAudit(tx, {
+          actorId: req.user.id, action: 'ORGANIZATION_UPDATED', resourceType: 'Organization', resourceId: row.id,
+          before: { name: current.name, amphoeCode: current.amphoeCode, active: current.active },
+          after: { name: row.name, amphoeCode: row.amphoeCode, active: row.active },
+        });
+        return row;
+      });
+      return res.json({ data: updated });
+    } catch (error) { return next(error); }
+  },
 );
 
 module.exports = { organizationsRouter };

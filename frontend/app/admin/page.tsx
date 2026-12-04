@@ -24,6 +24,8 @@ const modules = [
   ['06', 'เชื่อมต่อ OHK Shop', 'สถานะการเชื่อมและรายการลิงก์สินค้า'],
   ['07', 'ผู้ใช้และสิทธิ์', 'กำหนดบทบาทและขอบเขตพื้นที่'],
   ['08', 'บันทึกตรวจสอบ', 'ประวัติการเข้าถึงและเปลี่ยนแปลง'],
+  ['09', 'นำเข้าข้อมูลกิจการ', 'ตรวจข้อมูลซ้ำและขอบเขตก่อนบันทึก'],
+  ['10', 'รายงานผู้ใช้บริการ', 'ดูประวัติ บันทึกผล และส่งออกรายงาน'],
 ];
 
 const NEXT_STATUS_BY_CURRENT: Partial<Record<RequestStatus, RequestStatus[]>> = {
@@ -47,7 +49,7 @@ export default function AdminHome() {
     const [me, ohk] = await Promise.all([getMe(), fetchOhkStatus()]);
     setUser(me);
     setOhkStatus(ohk);
-    if (me && ['AMPHOE_OFFICER', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER'].includes(me.role)) {
+    if (me && ['AMPHOE_OFFICER', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER', 'SYSTEM_ADMIN'].includes(me.role)) {
       try {
         const [dash, reqs] = await Promise.all([getDashboardSummary(), listServiceRequests()]);
         setSummary(dash);
@@ -90,8 +92,12 @@ export default function AdminHome() {
           ภาพรวม
         </a>
         <a href="#requests">คำขอรับบริการ</a>
+        {user && ['SYSTEM_ADMIN', 'AMPHOE_OFFICER', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER'].includes(user.role) && <a href="/admin/organizations">จัดการผู้ประกอบการ</a>}
+        {user && ['SYSTEM_ADMIN', 'AMPHOE_OFFICER', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER'].includes(user.role) && <a href="/admin/reports">รายงานผู้ใช้บริการ</a>}
         <a href="/admin/landing">Landing Page</a>
         <a href="/admin/knowledge">คลังความรู้ RAG</a>
+        {user?.role === 'SYSTEM_ADMIN' && <a href="/admin/users">บัญชีและคำเชิญเจ้าหน้าที่</a>}
+        {user && ['SYSTEM_ADMIN', 'AMPHOE_OFFICER', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER'].includes(user.role) && <a href="/admin/import">นำเข้าข้อมูลกิจการ</a>}
         {user && ['SYSTEM_ADMIN', 'AMPHOE_OFFICER'].includes(user.role) && <a href="/admin/good-kalasin">ของดีกาฬสินธุ์ • สินค้าแนะนำ</a>}
         <a href="#ohk">OHK Shop</a>
         <a href="/requests">พอร์ทัลผู้ประกอบการ</a>
@@ -176,7 +182,11 @@ export default function AdminHome() {
               <span>{number}</span>
               <h2>{title}</h2>
               <p>{desc}</p>
-              <b>ตั้งค่าโมดูล　›</b>
+              {user && ['SYSTEM_ADMIN', 'AMPHOE_OFFICER', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER'].includes(user.role) && number === '09'
+                ? <a href="/admin/import"><b>เปิดนำเข้าข้อมูล　›</b></a>
+                : user && ['SYSTEM_ADMIN', 'AMPHOE_OFFICER', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER'].includes(user.role) && number === '10'
+                  ? <a href="/admin/reports"><b>เปิดรายงาน　›</b></a>
+                  : <b>ตั้งค่าโมดูล　›</b>}
             </article>
           ))}
         </div>

@@ -17,6 +17,7 @@ const { ohkRouter } = require('./routes/ohk');
 const { ragRouter } = require('./routes/rag');
 const { adminRouter } = require('./routes/admin');
 const { serviceChatRouter } = require('./routes/service-chat');
+const { importsRouter } = require('./routes/imports');
 
 const app = express();
 app.disable('x-powered-by');
@@ -64,6 +65,7 @@ app.use('/api/v1/ohk', ohkRouter);
 app.use('/api/v1/rag', ragRouter);
 app.use('/api/v1/admin', adminRouter);
 app.use('/api/v1/service-chat', serviceChatRouter);
+app.use('/api/v1/imports', importsRouter);
 
 app.use((_req, res) => res.status(404).json({ error: { code: 'NOT_FOUND', message: 'ไม่พบเส้นทาง API' } }));
 app.use((error, _req, res, _next) => {

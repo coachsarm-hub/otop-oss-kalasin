@@ -29,6 +29,34 @@ export interface AreaItem {
   active?: boolean;
 }
 
+export interface OrganizationImportRow {
+  rowNumber: number;
+  status: string;
+  issues?: string[];
+  data?: { name: string; amphoeCode: string; otopRegistrationRef: string; contactName?: string | null; contactPhone?: string | null };
+  organizationId?: string;
+  existingName?: string;
+}
+
+export interface OrganizationImportPreview {
+  sourceName: string;
+  rows: OrganizationImportRow[];
+  counts: Record<string, number>;
+  canApply: boolean;
+}
+
+export interface UserInvitationSummary {
+  id: string;
+  email: string;
+  displayName: string;
+  role: UserRole;
+  amphoeCode?: string | null;
+  isPasswordReset: boolean;
+  expiresAt: string;
+  usedAt?: string | null;
+  createdAt: string;
+}
+
 export interface OhkStatus {
   configured: boolean;
   mode: 'LINK_ONLY' | 'CONTRACT_REQUIRED';
@@ -200,8 +228,10 @@ export async function getMe(): Promise<AuthUser | null> {
   }
 }
 
-export async function listOrganizations(): Promise<OrganizationItem[]> {
-  const json = await apiRequest<{ data: OrganizationItem[] }>('/organizations?limit=50');
+export async function listOrganizations(query = ''): Promise<OrganizationItem[]> {
+  const params = new URLSearchParams({ limit: '100' });
+  if (query.trim()) params.set('q', query.trim());
+  const json = await apiRequest<{ data: OrganizationItem[] }>(`/organizations?${params.toString()}`);
   return json.data || [];
 }
 
@@ -217,6 +247,57 @@ export async function createOrganization(payload: {
     body: JSON.stringify(payload),
   });
   return json.data;
+}
+
+export async function updateOrganization(id: string, payload: Partial<{
+  name: string; amphoeCode: string; contactName: string; contactPhone: string; otopRegistrationRef: string;
+}>): Promise<OrganizationItem> {
+  const json = await apiRequest<{ data: OrganizationItem }>(`/organizations/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+  return json.data;
+}
+
+export async function previewOrganizationImport(sourceName: string, rows: unknown[]): Promise<OrganizationImportPreview> {
+  const json = await apiRequest<{ data: OrganizationImportPreview }>('/imports/organizations/preview', {
+    method: 'POST', body: JSON.stringify({ sourceName, rows }),
+  });
+  return json.data;
+}
+
+export async function applyOrganizationImport(sourceName: string, rows: unknown[]): Promise<{ createdCount: number; updatedCount: number; batch: { id: string } }> {
+  const json = await apiRequest<{ data: { createdCount: number; updatedCount: number; batch: { id: string } } }>('/imports/organizations/apply', {
+    method: 'POST', body: JSON.stringify({ sourceName, rows }),
+  });
+  return json.data;
+}
+
+export async function createUserInvitation(payload: { email: string; displayName?: string; role?: UserRole; amphoeCode?: string; resetExisting?: boolean }): Promise<UserInvitationSummary & { activationToken: string }> {
+  const json = await apiRequest<{ data: UserInvitationSummary & { activationToken: string } }>('/users/invitations', {
+    method: 'POST', body: JSON.stringify(payload),
+  });
+  return json.data;
+}
+
+export async function listUserInvitations(): Promise<UserInvitationSummary[]> {
+  const json = await apiRequest<{ data: UserInvitationSummary[] }>('/users/invitations');
+  return json.data || [];
+}
+
+export async function acceptUserInvitation(token: string, password: string): Promise<void> {
+  await apiRequest('/auth/accept-invite', { method: 'POST', body: JSON.stringify({ token, password }) });
+}
+
+export async function listAdminServiceSessions(filters: { from?: string; to?: string; serviceType?: ServiceType }): Promise<AdminServiceSession[]> {
+  const params = new URLSearchParams();
+  if (filters.from) params.set('from', filters.from);
+  if (filters.to) params.set('to', filters.to);
+  if (filters.serviceType) params.set('serviceType', filters.serviceType);
+  params.set('limit', '500');
+  const json = await apiRequest<{ data: AdminServiceSession[] }>(`/service-chat/admin/sessions?${params.toString()}`);
+  return json.data || [];
+}
+
+export async function createServiceReport(sessionId: string, payload: { outcome: string; actionFlags: string[]; notes: string }): Promise<void> {
+  await apiRequest(`/service-chat/admin/sessions/${sessionId}/reports`, { method: 'POST', body: JSON.stringify(payload) });
 }
 
 export async function listServiceRequests(status?: string): Promise<ServiceRequestItem[]> {
@@ -348,6 +429,13 @@ export async function rejectRagDocument(id: string): Promise<void> {
   await apiRequest(`/admin/rag/documents/${id}/reject`, { method: 'POST' });
 }
 
+export async function fetchRagSourcePreview(sourceUri: string): Promise<{ sourceUri: string; title: string; content: string; requiresReview: boolean }> {
+  const json = await apiRequest<{ data: { sourceUri: string; title: string; content: string; requiresReview: boolean } }>('/admin/rag/fetch-preview', {
+    method: 'POST', body: JSON.stringify({ sourceUri }),
+  });
+  return json.data;
+}
+
 export interface RagCitation {
   documentId: string;
   title: string;
@@ -379,6 +467,20 @@ export interface ServiceChatSession {
   organization?: { id: string; name: string; amphoeCode: string; amphoe?: { nameTh: string } } | null;
   expiresAt: string;
   messages?: ServiceChatMessage[];
+}
+
+export interface AdminServiceSession {
+  id: string;
+  identityType: string;
+  displayName: string;
+  phone?: string | null;
+  amphoeCode: string;
+  serviceType?: ServiceType | null;
+  organizationId?: string | null;
+  organization?: { name: string } | null;
+  createdAt: string;
+  messageCount: number;
+  reports: Array<{ id: string; outcome: string; actionFlags: string[]; notes: string; createdAt: string; actor: { displayName: string } }>;
 }
 
 export async function startServiceChat(payload:

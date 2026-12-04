@@ -4,7 +4,7 @@ const rateLimit = require('express-rate-limit');
 const { z } = require('zod');
 const { prisma } = require('../lib/prisma');
 const { recordAudit } = require('../lib/audit');
-const { parseCookies } = require('../middleware/auth');
+const { parseCookies, authenticate, requireRoles } = require('../middleware/auth');
 const { validateBody } = require('../middleware/validate');
 const { queryKnowledgeBase } = require('../services/rag-retriever');
 
@@ -33,10 +33,64 @@ const startSchema = z.discriminatedUnion('identityType', [
   }),
 ]);
 const messageSchema = z.object({ content: z.string().trim().min(2).max(500) });
+const reportSchema = z.object({
+  outcome: z.enum(['SERVED', 'FOLLOW_UP', 'REFERRED', 'PENDING']),
+  actionFlags: z.array(z.enum(['ADVICE', 'PRODUCT_REVIEW', 'STANDARD_REVIEW', 'FUNDING_GUIDANCE', 'MARKET_GUIDANCE', 'DOCUMENT_CHECK', 'REFERRED_TO_AGENCY', 'FOLLOW_UP'])) .min(1).max(8),
+  notes: z.string().trim().min(3).max(2000),
+});
+const adminSessionQuerySchema = z.object({
+  from: z.string().datetime().optional(), to: z.string().datetime().optional(),
+  serviceType: z.enum(['PRODUCT_DEVELOPMENT', 'STANDARDS', 'FUNDING', 'MARKET_ACCESS']).optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+});
 
 serviceChatRouter.use((_req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
+});
+
+serviceChatRouter.get('/admin/sessions', authenticate, requireRoles('SYSTEM_ADMIN', 'CENTRAL_OFFICER', 'PROVINCE_OFFICER', 'AMPHOE_OFFICER'), async (req, res, next) => {
+  try {
+    const parsedQuery = adminSessionQuerySchema.safeParse(req.query);
+    if (!parsedQuery.success) return res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'ตัวกรองรายงานไม่ถูกต้อง' } });
+    const query = parsedQuery.data;
+    if (req.user.role === 'AMPHOE_OFFICER' && !req.user.amphoeCode) return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'บัญชีนี้ยังไม่ได้กำหนดอำเภอรับผิดชอบ' } });
+    if (query.from && query.to && new Date(query.from) > new Date(query.to)) return res.status(422).json({ error: { code: 'INVALID_DATE_RANGE', message: 'วันเริ่มต้นต้องไม่อยู่หลังวันสิ้นสุด' } });
+    const sessions = await prisma.serviceChatSession.findMany({
+      where: {
+        ...(req.user.role === 'AMPHOE_OFFICER' ? { amphoeCode: req.user.amphoeCode } : {}),
+        ...(query.serviceType ? { serviceType: query.serviceType } : {}),
+        ...(query.from || query.to ? { createdAt: { ...(query.from ? { gte: new Date(query.from) } : {}), ...(query.to ? { lte: new Date(query.to) } : {}) } } : {}),
+      },
+      orderBy: { createdAt: 'desc' }, take: query.limit,
+      select: {
+        id: true, identityType: true, displayName: true, phone: true, amphoeCode: true, serviceType: true, organizationId: true, createdAt: true,
+        organization: { select: { name: true } }, _count: { select: { messages: true } },
+        reports: { orderBy: { createdAt: 'desc' }, take: 1, include: { actor: { select: { displayName: true } } } },
+      },
+    });
+    const data = sessions.map(({ _count, ...session }) => ({ ...session, messageCount: _count.messages }));
+    return res.json({ data });
+  } catch (error) { return next(error); }
+});
+
+serviceChatRouter.post('/admin/sessions/:sessionId/reports', authenticate, requireRoles('SYSTEM_ADMIN', 'CENTRAL_OFFICER', 'PROVINCE_OFFICER', 'AMPHOE_OFFICER'), validateBody(reportSchema), async (req, res, next) => {
+  try {
+    const id = z.string().uuid().safeParse(req.params.sessionId);
+    if (!id.success) return res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'รหัสประวัติบริการไม่ถูกต้อง' } });
+    const session = await prisma.serviceChatSession.findUnique({ where: { id: id.data }, select: { id: true, amphoeCode: true, serviceType: true } });
+    if (!session) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'ไม่พบประวัติการใช้บริการ' } });
+    if (req.user.role === 'AMPHOE_OFFICER' && session.amphoeCode !== req.user.amphoeCode) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'ไม่พบประวัติการใช้บริการในพื้นที่ของคุณ' } });
+    const report = await prisma.$transaction(async (tx) => {
+      const created = await tx.serviceReport.create({ data: {
+        sessionId: session.id, actorId: req.user.id, amphoeCode: session.amphoeCode,
+        serviceType: session.serviceType, ...req.validatedBody,
+      }, include: { actor: { select: { displayName: true } } } });
+      await recordAudit(tx, { actorId: req.user.id, action: 'SERVICE_REPORT_CREATED', resourceType: 'ServiceChatSession', resourceId: session.id, after: { outcome: created.outcome, actionFlags: created.actionFlags } });
+      return created;
+    });
+    return res.status(201).json({ data: report });
+  } catch (error) { return next(error); }
 });
 
 function hashToken(token) {

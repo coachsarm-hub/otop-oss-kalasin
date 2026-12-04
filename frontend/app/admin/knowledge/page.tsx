@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AuthUser, getMe, RagAdminDocument, approveRagDocument, createRagDocument, listRagDocuments, rejectRagDocument } from '../../lib/api';
+import { AuthUser, getMe, RagAdminDocument, approveRagDocument, createRagDocument, listRagDocuments, rejectRagDocument, fetchRagSourcePreview } from '../../lib/api';
 
 const editors = ['SYSTEM_ADMIN', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER', 'CONTENT_EDITOR'];
 const approvers = ['SYSTEM_ADMIN', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER'];
@@ -19,6 +19,7 @@ export default function KnowledgeAdminPage() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [fetchingSource, setFetchingSource] = useState(false);
 
   async function load() {
     const me = await getMe();
@@ -49,6 +50,17 @@ export default function KnowledgeAdminPage() {
     finally { setBusy(false); }
   }
 
+  async function loadSourcePreview() {
+    if (!sourceUri.trim()) return;
+    setFetchingSource(true); setError(''); setNotice('');
+    try {
+      const preview = await fetchRagSourcePreview(sourceUri.trim());
+      setTitle(preview.title); setContent(preview.content); setSourceUri(preview.sourceUri);
+      setNotice('ดึงร่างเนื้อหาจากเว็บกรมการพัฒนาชุมชนแล้ว กรุณาตรวจแก้ก่อนส่งเข้าคิวอนุมัติ');
+    } catch (err) { setError(err instanceof Error ? err.message : 'ดึงข้อมูลจากเว็บต้นทางไม่สำเร็จ'); }
+    finally { setFetchingSource(false); }
+  }
+
   if (!user) return <main className="portal-shell"><section className="panel" style={{ maxWidth: 640, margin: '64px auto' }}><h1>เข้าสู่ระบบเพื่อจัดการคลังความรู้</h1><a className="button primary" href="/login">เข้าสู่ระบบ →</a></section></main>;
   if (!editors.includes(user.role)) return <main className="portal-shell"><section className="panel"><h1>ไม่มีสิทธิ์เข้าถึง</h1><p>บัญชีนี้ไม่มีสิทธิ์จัดการคลังความรู้</p><button className="button outline" onClick={() => router.push('/admin')}>กลับหน้า Admin</button></section></main>;
 
@@ -58,7 +70,8 @@ export default function KnowledgeAdminPage() {
     <div className="portal-grid">
       <section className="panel"><h2>เพิ่มเอกสารเพื่อทบทวน</h2><form className="stack-form" onSubmit={handleSubmit}>
         <label>ชื่อเอกสาร<input required minLength={3} maxLength={300} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
-        <label>ลิงก์แหล่งอ้างอิง (ถ้ามี)<input type="url" value={sourceUri} onChange={(e) => setSourceUri(e.target.value)} placeholder="https://..." /></label>
+        <label>ลิงก์แหล่งอ้างอิง (ถ้ามี)<input type="url" value={sourceUri} onChange={(e) => setSourceUri(e.target.value)} placeholder="https://kalasin.cdd.go.th/..." /></label>
+        <button type="button" className="button outline" disabled={!sourceUri.trim() || fetchingSource} onClick={loadSourcePreview}>{fetchingSource ? 'กำลังดึงข้อมูล…' : 'ดึงร่างจากเว็บกรมการพัฒนาชุมชน'}</button>
         <label>การมองเห็น<select value={visibility} onChange={(e) => setVisibility(e.target.value as 'PUBLIC' | 'STAFF')}><option value="STAFF">เจ้าหน้าที่</option><option value="PUBLIC">สาธารณะ</option></select></label>
         <label>รหัสอำเภอ (เว้นว่างเมื่อเป็นข้อมูลระดับจังหวัด)<input value={amphoeCode} onChange={(e) => setAmphoeCode(e.target.value)} placeholder="เช่น 4616" /></label>
         <label>เนื้อหา<textarea required minLength={20} maxLength={50000} rows={10} value={content} onChange={(e) => setContent(e.target.value)} /></label>

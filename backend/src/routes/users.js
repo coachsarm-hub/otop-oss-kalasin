@@ -1,5 +1,6 @@
 const { Router } = require('express');
 const { z } = require('zod');
+const crypto = require('crypto');
 const { prisma } = require('../lib/prisma');
 const { hashPassword } = require('../lib/password');
 const { recordAudit } = require('../lib/audit');
@@ -38,6 +39,70 @@ const grantSchema = z.object({
   scopeType: z.enum(['GLOBAL', 'PROVINCE', 'AMPHOE', 'ORGANIZATION']),
   scopeCode: z.string().trim().max(50).optional(),
   expiresAt: z.string().datetime().optional(),
+});
+
+const invitationSchema = z.object({
+  email: z.string().trim().email().max(254),
+  displayName: z.string().trim().min(2).max(160).optional(),
+  role: z.enum(['ENTREPRENEUR', 'AMPHOE_OFFICER', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER', 'CONTENT_EDITOR', 'SYSTEM_ADMIN']).optional(),
+  amphoeCode: z.string().trim().max(10).optional(),
+  resetExisting: z.boolean().default(false),
+}).superRefine((value, context) => {
+  if (!value.resetExisting && (!value.displayName || !value.role)) context.addIssue({ code: 'custom', message: 'กรุณาระบุชื่อและบทบาทสำหรับบัญชีใหม่' });
+});
+
+usersRouter.post('/invitations', requireRoles('SYSTEM_ADMIN'), validateBody(invitationSchema), async (req, res, next) => {
+  try {
+    let { email, displayName, role, amphoeCode } = req.validatedBody;
+    const { resetExisting } = req.validatedBody;
+    const normalizedEmail = email.toLowerCase();
+    const existingUser = await prisma.user.findUnique({ where: { email: normalizedEmail }, select: { id: true, displayName: true, role: true, amphoeCode: true } });
+    if (resetExisting && !existingUser) return res.status(404).json({ error: { code: 'USER_NOT_FOUND', message: 'ไม่พบบัญชีนี้สำหรับตั้งรหัสผ่านใหม่' } });
+    if (!resetExisting && existingUser) return res.status(409).json({ error: { code: 'EMAIL_EXISTS', message: 'อีเมลนี้มีบัญชีอยู่แล้ว หากต้องการตั้งรหัสผ่านใหม่ให้เลือกคำเชิญสำหรับบัญชีเดิม' } });
+    if (resetExisting && existingUser) {
+      displayName = existingUser.displayName; role = existingUser.role; amphoeCode = existingUser.amphoeCode || undefined;
+    }
+    if (role === 'AMPHOE_OFFICER' && !amphoeCode) {
+      return res.status(422).json({ error: { code: 'AMPHOE_REQUIRED', message: 'กรุณาเลือกอำเภอสำหรับเจ้าหน้าที่อำเภอ' } });
+    }
+    if (role !== 'AMPHOE_OFFICER' && amphoeCode) {
+      return res.status(422).json({ error: { code: 'AMPHOE_NOT_ALLOWED', message: 'บทบาทนี้ไม่ต้องผูกกับอำเภอ' } });
+    }
+    if (amphoeCode) {
+      const area = await prisma.amphoe.findUnique({ where: { code: amphoeCode }, select: { active: true } });
+      if (!area?.active) return res.status(422).json({ error: { code: 'INVALID_AMPHOE', message: 'ไม่พบอำเภอที่เปิดใช้งาน' } });
+    }
+    const token = crypto.randomBytes(32).toString('base64url');
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const invitation = await prisma.$transaction(async (tx) => {
+      await tx.userInvitation.updateMany({ where: { email: normalizedEmail, usedAt: null }, data: { usedAt: new Date() } });
+      const created = await tx.userInvitation.create({ data: {
+        email: normalizedEmail, displayName, role, amphoeCode: amphoeCode || null,
+        isPasswordReset: resetExisting, tokenHash, expiresAt, createdById: req.user.id,
+      } });
+      await recordAudit(tx, {
+        actorId: req.user.id, action: 'USER_INVITATION_CREATED', resourceType: 'UserInvitation', resourceId: created.id,
+        after: { role, amphoeCode: amphoeCode || null },
+      });
+      return created;
+    });
+    return res.status(201).json({ data: {
+      id: invitation.id, email: invitation.email, displayName: invitation.displayName,
+      role: invitation.role, amphoeCode: invitation.amphoeCode, expiresAt: invitation.expiresAt,
+      isPasswordReset: invitation.isPasswordReset, activationToken: token,
+    } });
+  } catch (error) { return next(error); }
+});
+
+usersRouter.get('/invitations', requireRoles('SYSTEM_ADMIN'), async (_req, res, next) => {
+  try {
+    const invitations = await prisma.userInvitation.findMany({
+      orderBy: { createdAt: 'desc' }, take: 100,
+      select: { id: true, email: true, displayName: true, role: true, amphoeCode: true, isPasswordReset: true, expiresAt: true, usedAt: true, createdAt: true },
+    });
+    return res.json({ data: invitations });
+  } catch (error) { return next(error); }
 });
 
 usersRouter.get('/', validateQuery(listQuerySchema), async (req, res, next) => {

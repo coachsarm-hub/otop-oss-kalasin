@@ -56,7 +56,7 @@ describe('RBAC & Data Scope Enforcement', () => {
     );
     assert.deepEqual(
       buildOrganizationScope({ role: 'SYSTEM_ADMIN', organizationIds: [] }),
-      { id: { in: [] } }
+      { active: true }
     );
     assert.deepEqual(
       buildRequestScope({ role: 'AMPHOE_OFFICER', amphoeCode: '4616', organizationIds: [] }),

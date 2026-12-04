@@ -45,145 +45,152 @@ enum EventType {
 }
 
 model User {
-  id           String       @id @default(uuid()) @db.Uuid
-  email        String       @unique
-  displayName  String       @db.VarChar(160)
-  passwordHash String?
-  role         UserRole
-  amphoeCode   String?
-  active       Boolean      @default(true)
-  organizations OrganizationUser[]
-  roleGrants    UserRoleGrant[]
-  assignments   Assignment[] @relation("Assignee")
-  events        ServiceEvent[]
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
+  id             String             @id @default(uuid()) @db.Uuid
+  email          String             @unique
+  displayName    String             @db.VarChar(160)
+  passwordHash   String?
+  role           UserRole
+  amphoeCode     String?
+  active         Boolean            @default(true)
+  organizations  OrganizationUser[]
+  roleGrants     UserRoleGrant[]
+  assignments    Assignment[]       @relation("Assignee")
+  events         ServiceEvent[]
+  serviceReports ServiceReport[]    @relation("ServiceReportActor")
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
 
   @@index([role, amphoeCode, active])
 }
 
 model UserRoleGrant {
-  id         String   @id @default(uuid()) @db.Uuid
-  userId     String   @db.Uuid
-  permission String   @db.VarChar(100)
-  scopeType  String   @db.VarChar(30)
-  scopeCode  String?  @db.VarChar(50)
-  grantedBy  String?  @db.Uuid
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  permission String    @db.VarChar(100)
+  scopeType  String    @db.VarChar(30)
+  scopeCode  String?   @db.VarChar(50)
+  grantedBy  String?   @db.Uuid
   expiresAt  DateTime?
-  createdAt  DateTime @default(now())
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@unique([userId, permission, scopeType, scopeCode])
   @@index([userId, permission])
 }
 
 model LandingPage {
-  id          String   @id @default(uuid()) @db.Uuid
-  slug        String   @unique @db.VarChar(100)
-  title       String   @db.VarChar(200)
-  locale      String   @default("th") @db.VarChar(10)
-  status      String   @default("DRAFT") @db.VarChar(20)
+  id          String    @id @default(uuid()) @db.Uuid
+  slug        String    @unique @db.VarChar(100)
+  title       String    @db.VarChar(200)
+  locale      String    @default("th") @db.VarChar(10)
+  status      String    @default("DRAFT") @db.VarChar(20)
   content     Json
-  version     Int      @default(1)
-  createdById String?  @db.Uuid
-  updatedById String?  @db.Uuid
+  version     Int       @default(1)
+  createdById String?   @db.Uuid
+  updatedById String?   @db.Uuid
   publishedAt DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
   @@index([status, publishedAt])
 }
 
 model BackgroundJob {
-  id          String   @id @default(uuid()) @db.Uuid
-  dedupeKey   String?  @unique @db.VarChar(240)
-  channel     String   @db.VarChar(40)
-  recipientId String?  @db.Uuid
-  subject     String   @db.VarChar(300)
+  id          String    @id @default(uuid()) @db.Uuid
+  dedupeKey   String?   @unique @db.VarChar(240)
+  channel     String    @db.VarChar(40)
+  recipientId String?   @db.Uuid
+  subject     String    @db.VarChar(300)
   payload     Json
-  status      String   @default("PENDING") @db.VarChar(20)
-  attempts    Int      @default(0)
-  maxAttempts Int      @default(3)
-  availableAt DateTime @default(now())
+  status      String    @default("PENDING") @db.VarChar(20)
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(3)
+  availableAt DateTime  @default(now())
   lockedAt    DateTime?
-  lastError   String?  @db.Text
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  lastError   String?   @db.Text
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   @@index([status, availableAt, createdAt])
 }
 
 model RagDocument {
-  id           String   @id @default(uuid()) @db.Uuid
-  title        String   @db.VarChar(300)
-  sourceUri    String?  @db.VarChar(2048)
-  sourceType   String   @db.VarChar(40)
-  visibility   String   @default("STAFF") @db.VarChar(20)
-  amphoeCode   String?  @db.VarChar(10)
-  checksum     String   @db.VarChar(128)
-  ingestStatus String   @default("PENDING") @db.VarChar(24)
-  approvedById String?  @db.Uuid
+  id           String     @id @default(uuid()) @db.Uuid
+  title        String     @db.VarChar(300)
+  sourceUri    String?    @db.VarChar(2048)
+  sourceType   String     @db.VarChar(40)
+  visibility   String     @default("STAFF") @db.VarChar(20)
+  amphoeCode   String?    @db.VarChar(10)
+  checksum     String     @db.VarChar(128)
+  ingestStatus String     @default("PENDING") @db.VarChar(24)
+  approvedById String?    @db.Uuid
   indexedAt    DateTime?
-  createdAt    DateTime @default(now())
+  createdAt    DateTime   @default(now())
   chunks       RagChunk[]
+
   @@index([visibility, amphoeCode, ingestStatus])
 }
 
 model RagChunk {
-  id         String   @id @default(uuid()) @db.Uuid
-  documentId String   @db.Uuid
+  id         String      @id @default(uuid()) @db.Uuid
+  documentId String      @db.Uuid
   chunkIndex Int
-  content    String   @db.Text
+  content    String      @db.Text
   metadata   Json?
   // Embeddings live in the approved vector extension/store; this schema does not
   // activate pgvector or contain an embedding provider-specific vector type.
   document   RagDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
   @@unique([documentId, chunkIndex])
   @@index([documentId, chunkIndex])
 }
 
 model Amphoe {
-  code        String   @id @db.VarChar(10)
-  nameTh      String   @db.VarChar(120)
-  provinceCode String  @db.VarChar(10)
-  active      Boolean  @default(true)
+  code          String         @id @db.VarChar(10)
+  nameTh        String         @db.VarChar(120)
+  provinceCode  String         @db.VarChar(10)
+  active        Boolean        @default(true)
   organizations Organization[]
-  createdAt   DateTime @default(now())
+  createdAt     DateTime       @default(now())
 }
 
 model Organization {
-  id                   String             @id @default(uuid()) @db.Uuid
-  name                 String             @db.VarChar(200)
-  amphoeCode           String             @db.VarChar(10)
-  otopRegistrationRef  String?            @db.VarChar(120)
-  contactName          String?            @db.VarChar(120)
-  contactPhone         String?            @db.VarChar(40)
-  active               Boolean            @default(true)
-  amphoe               Amphoe             @relation(fields: [amphoeCode], references: [code])
-  users                OrganizationUser[]
-  requests             ServiceRequest[]
-  ohkLinks             OhkShopLink[]
-  serviceChatSessions  ServiceChatSession[]
-  createdAt            DateTime           @default(now())
-  updatedAt            DateTime           @updatedAt
+  id                  String               @id @default(uuid()) @db.Uuid
+  name                String               @db.VarChar(200)
+  amphoeCode          String               @db.VarChar(10)
+  otopRegistrationRef String?              @db.VarChar(120)
+  contactName         String?              @db.VarChar(120)
+  contactPhone        String?              @db.VarChar(40)
+  active              Boolean              @default(true)
+  amphoe              Amphoe               @relation(fields: [amphoeCode], references: [code])
+  users               OrganizationUser[]
+  requests            ServiceRequest[]
+  ohkLinks            OhkShopLink[]
+  serviceChatSessions ServiceChatSession[]
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
 
   @@index([amphoeCode, active])
   @@index([name])
+  @@index([otopRegistrationRef])
 }
 
 model ServiceChatSession {
-  id               String              @id @default(uuid()) @db.Uuid
-  identityType     String              @db.VarChar(20)
-  displayName      String              @db.VarChar(160)
-  phone            String?             @db.VarChar(40)
-  amphoeCode       String              @db.VarChar(10)
-  serviceType      String?             @db.VarChar(32)
+  id               String               @id @default(uuid()) @db.Uuid
+  identityType     String               @db.VarChar(20)
+  displayName      String               @db.VarChar(160)
+  phone            String?              @db.VarChar(40)
+  amphoeCode       String               @db.VarChar(10)
+  serviceType      String?              @db.VarChar(32)
   consentedAt      DateTime
-  sessionTokenHash String              @unique @db.VarChar(64)
-  organizationId   String?             @db.Uuid
+  sessionTokenHash String               @unique @db.VarChar(64)
+  organizationId   String?              @db.Uuid
   expiresAt        DateTime
-  createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @updatedAt
-  organization     Organization?       @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  organization     Organization?        @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   messages         ServiceChatMessage[]
+  serviceReports   ServiceReport[]
 
   @@index([organizationId, createdAt])
   @@index([amphoeCode, createdAt])
@@ -191,15 +198,34 @@ model ServiceChatSession {
 }
 
 model ServiceChatMessage {
-  id        String           @id @default(uuid()) @db.Uuid
-  sessionId String           @db.Uuid
-  role      String           @db.VarChar(20)
-  content   String           @db.Text
+  id        String             @id @default(uuid()) @db.Uuid
+  sessionId String             @db.Uuid
+  role      String             @db.VarChar(20)
+  content   String             @db.Text
   citations Json?
-  createdAt DateTime         @default(now())
+  createdAt DateTime           @default(now())
   session   ServiceChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@index([sessionId, createdAt])
+}
+
+model ServiceReport {
+  id          String             @id @default(uuid()) @db.Uuid
+  sessionId   String             @db.Uuid
+  actorId     String             @db.Uuid
+  amphoeCode  String             @db.VarChar(10)
+  serviceType String?            @db.VarChar(32)
+  outcome     String             @db.VarChar(32)
+  actionFlags String[]           @default([])
+  notes       String             @db.VarChar(2000)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  session     ServiceChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  actor       User               @relation("ServiceReportActor", fields: [actorId], references: [id])
+
+  @@index([amphoeCode, createdAt])
+  @@index([sessionId, createdAt])
+  @@index([actorId, createdAt])
 }
 
 model OrganizationUser {
@@ -214,20 +240,20 @@ model OrganizationUser {
 }
 
 model ServiceRequest {
-  id               String       @id @default(uuid()) @db.Uuid
-  organizationId   String       @db.Uuid
-  serviceType      ServiceType
-  status           RequestStatus @default(SUBMITTED)
-  subject          String       @db.VarChar(200)
-  description      String       @db.Text
-  submittedAt      DateTime     @default(now())
-  completedAt      DateTime?
-  organization     Organization @relation(fields: [organizationId], references: [id])
-  assignments      Assignment[]
-  events           ServiceEvent[]
-  attachments      Attachment[]
-  createdAt        DateTime     @default(now())
-  updatedAt        DateTime     @updatedAt
+  id             String         @id @default(uuid()) @db.Uuid
+  organizationId String         @db.Uuid
+  serviceType    ServiceType
+  status         RequestStatus  @default(SUBMITTED)
+  subject        String         @db.VarChar(200)
+  description    String         @db.Text
+  submittedAt    DateTime       @default(now())
+  completedAt    DateTime?
+  organization   Organization   @relation(fields: [organizationId], references: [id])
+  assignments    Assignment[]
+  events         ServiceEvent[]
+  attachments    Attachment[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
 
   @@index([status, createdAt])
   @@index([serviceType, status])
@@ -312,4 +338,36 @@ model AuditLog {
 
   @@index([resourceType, resourceId, createdAt])
   @@index([actorId, createdAt])
+}
+
+model DataImportBatch {
+  id           String   @id @default(uuid()) @db.Uuid
+  kind         String   @db.VarChar(40)
+  sourceName   String   @db.VarChar(255)
+  createdById  String   @db.Uuid
+  status       String   @db.VarChar(24)
+  totalRows    Int
+  createdCount Int      @default(0)
+  updatedCount Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  @@index([kind, createdAt])
+  @@index([createdById, createdAt])
+}
+
+model UserInvitation {
+  id              String    @id @default(uuid()) @db.Uuid
+  email           String    @db.VarChar(254)
+  displayName     String    @db.VarChar(160)
+  role            UserRole
+  amphoeCode      String?   @db.VarChar(10)
+  isPasswordReset Boolean   @default(false)
+  tokenHash       String    @unique @db.VarChar(64)
+  expiresAt       DateTime
+  usedAt          DateTime?
+  createdById     String    @db.Uuid
+  createdAt       DateTime  @default(now())
+
+  @@index([email, createdAt])
+  @@index([expiresAt, usedAt])
 }

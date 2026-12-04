@@ -141,6 +141,7 @@ function buildOrganizationScope(user) {
   switch (user.role) {
     case 'PROVINCE_OFFICER':
     case 'CENTRAL_OFFICER':
+    case 'SYSTEM_ADMIN':
       return { active: true };
     case 'AMPHOE_OFFICER':
       return user.amphoeCode ? { active: true, amphoeCode: user.amphoeCode } : { id: { in: [] } };
@@ -148,7 +149,6 @@ function buildOrganizationScope(user) {
       return user.organizationIds.length > 0
         ? { active: true, id: { in: user.organizationIds } }
         : { id: { in: [] } };
-    case 'SYSTEM_ADMIN':
     case 'CONTENT_EDITOR':
     default:
       return { id: { in: [] } };

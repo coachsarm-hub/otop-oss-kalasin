@@ -43,10 +43,6 @@ function hashToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-function normalizeRegisteredName(name) {
-  return String(name || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('th-TH');
-}
-
 function getSessionToken(req) {
   return parseCookies(req.headers.cookie)[SESSION_COOKIE];
 }
@@ -77,16 +73,14 @@ serviceChatRouter.post('/session', startLimiter, validateBody(startSchema), asyn
     if (body.identityType === 'ENTREPRENEUR') {
       const organization = await prisma.organization.findFirst({
         where: { otopRegistrationRef: body.registrationRef, active: true, amphoe: { active: true } },
-        include: { amphoe: { select: { code: true, nameTh: true } } },
+        select: { id: true, amphoeCode: true, active: true },
       });
-      const enteredName = normalizeRegisteredName(body.displayName);
-      const registeredName = normalizeRegisteredName(organization?.contactName);
-      if (!organization || !registeredName || enteredName !== registeredName) {
-        return res.status(401).json({ error: { code: 'IDENTITY_NOT_MATCHED', message: 'เลขทะเบียนหรือชื่อผู้ประกอบการไม่ตรงกับข้อมูลที่ลงทะเบียน กรุณาตรวจสอบ หรือติดต่อเจ้าหน้าที่' } });
+      if (!organization) {
+        return res.status(404).json({ error: { code: 'ORGANIZATION_NOT_FOUND', message: 'ไม่พบกิจการจากเลขทะเบียนนี้ กรุณาตรวจสอบเลขทะเบียนหรือติดต่อเจ้าหน้าที่' } });
       }
       sessionData = {
-        identityType: 'ENTREPRENEUR', displayName: organization.contactName,
-        phone: organization.contactPhone || null, amphoeCode: organization.amphoeCode,
+        identityType: 'ENTREPRENEUR', displayName: body.displayName.replace(/\s+/g, ' ').trim(),
+        phone: null, amphoeCode: organization.amphoeCode,
         organizationId: organization.id, serviceType: body.serviceType || null, consentedAt: new Date(),
       };
     } else {
@@ -166,4 +160,4 @@ serviceChatRouter.delete('/session', async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
-module.exports = { serviceChatRouter, hashToken, normalizeRegisteredName };
+module.exports = { serviceChatRouter, hashToken };

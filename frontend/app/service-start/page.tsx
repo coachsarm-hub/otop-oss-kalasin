@@ -62,7 +62,7 @@ export default function ServiceStartPage() {
         <button type="button" role="tab" aria-selected={identityType === 'GENERAL'} className={identityType === 'GENERAL' ? 'is-selected' : ''} onClick={() => setIdentityType('GENERAL')}>บุคคลทั่วไป</button>
       </div>
       <h2>{identityType === 'ENTREPRENEUR' ? 'ยืนยันข้อมูลผู้ประกอบการ' : 'ข้อมูลสำหรับประสานงาน'}</h2>
-      <p className="muted">{identityType === 'ENTREPRENEUR' ? 'กรอกเลขทะเบียนและชื่อผู้ประกอบการให้ตรงกับข้อมูลที่ลงทะเบียนไว้' : 'เลือกอำเภอ กรอกชื่อและเบอร์โทรศัพท์ เพื่อให้เจ้าหน้าที่ติดต่อกลับได้'}</p>
+      <p className="muted">{identityType === 'ENTREPRENEUR' ? 'กรอกเลขทะเบียนของกิจการ และชื่อผู้ใช้บริการ เพื่อบันทึกว่าใครเป็นผู้ติดต่อ' : 'เลือกอำเภอ กรอกชื่อและเบอร์โทรศัพท์ เพื่อให้เจ้าหน้าที่ติดต่อกลับได้'}</p>
       {error && <p className="form-error" role="alert">{error}</p>}
       <form className="stack-form" onSubmit={handleSubmit}>
         {identityType === 'ENTREPRENEUR' ? <>

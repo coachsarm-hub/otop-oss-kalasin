@@ -362,6 +362,47 @@ export interface RagQueryResult {
   citations: RagCitation[];
 }
 
+export interface ServiceChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  citations?: RagCitation[] | null;
+  createdAt: string;
+}
+
+export interface ServiceChatSession {
+  id: string;
+  identityType: 'ENTREPRENEUR' | 'GENERAL';
+  displayName: string;
+  amphoeCode: string;
+  serviceType?: ServiceType | null;
+  organization?: { id: string; name: string; amphoeCode: string; amphoe?: { nameTh: string } } | null;
+  expiresAt: string;
+  messages?: ServiceChatMessage[];
+}
+
+export async function startServiceChat(payload:
+  | { identityType: 'ENTREPRENEUR'; registrationRef: string; displayName: string; serviceType?: ServiceType; consent: true }
+  | { identityType: 'GENERAL'; amphoeCode: string; displayName: string; phone: string; serviceType?: ServiceType; consent: true }
+): Promise<ServiceChatSession> {
+  const json = await apiRequest<{ data: ServiceChatSession }>('/service-chat/session', { method: 'POST', body: JSON.stringify(payload) });
+  return json.data;
+}
+
+export async function getServiceChatSession(): Promise<ServiceChatSession> {
+  const json = await apiRequest<{ data: ServiceChatSession }>('/service-chat/session');
+  return json.data;
+}
+
+export async function sendServiceChatMessage(content: string): Promise<{ userMessage: ServiceChatMessage; assistantMessage: ServiceChatMessage }> {
+  const json = await apiRequest<{ data: { userMessage: ServiceChatMessage; assistantMessage: ServiceChatMessage } }>('/service-chat/messages', { method: 'POST', body: JSON.stringify({ content }) });
+  return json.data;
+}
+
+export async function endServiceChatSession(): Promise<void> {
+  await apiRequest('/service-chat/session', { method: 'DELETE' });
+}
+
 export async function queryRag(payload: {
   query: string;
   audience?: 'PUBLIC' | 'STAFF';

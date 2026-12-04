@@ -21,7 +21,7 @@ export default async function HomePage() {
           <p>ศูนย์บริการครบวงจร เพื่อผู้ผลิต ผู้ประกอบการ OTOP และวิสาหกิจชุมชน จังหวัดกาฬสินธุ์</p>
           <p className="hero-sub">สนับสนุนการพัฒนาผลิตภัณฑ์ มาตรฐาน แหล่งทุน และตลาด ให้สินค้าชุมชนก้าวไกล</p>
           <div className="actions">
-            <a className="button primary" href="/requests">
+            <a className="button primary" href="/service-start">
               เริ่มขอรับบริการ　→
             </a>
             <a className="button outline" id="shop" href="https://ohk-shop.com/" target="_blank" rel="noreferrer">

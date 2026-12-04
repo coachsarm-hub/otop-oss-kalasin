@@ -49,6 +49,8 @@ export default function RequestsPortalPage() {
 
   // New organization form
   const [orgName, setOrgName] = useState('');
+  const [contactName, setContactName] = useState('');
+  const [otopRegistrationRef, setOtopRegistrationRef] = useState('');
   const [amphoeCode, setAmphoeCode] = useState('4601');
   const [contactPhone, setContactPhone] = useState('');
 
@@ -97,11 +99,15 @@ export default function RequestsPortalPage() {
       const created = await createOrganization({
         name: orgName,
         amphoeCode,
+        contactName: contactName || undefined,
         contactPhone: contactPhone || undefined,
+        otopRegistrationRef: otopRegistrationRef || undefined,
       });
       setOrgs((prev) => [created, ...prev]);
       setOrganizationId(created.id);
       setOrgName('');
+      setContactName('');
+      setOtopRegistrationRef('');
       setContactPhone('');
       setNotice(`ลงทะเบียนกิจการ "${created.name}" เรียบร้อยแล้ว`);
     } catch (err) {
@@ -193,6 +199,14 @@ export default function RequestsPortalPage() {
                 <label>
                   ชื่อกิจการ / กลุ่ม OTOP
                   <input value={orgName} onChange={(e) => setOrgName(e.target.value)} required minLength={2} />
+                </label>
+                <label>
+                  เลขทะเบียน / เลขผู้ประกอบการ
+                  <input value={otopRegistrationRef} onChange={(e) => setOtopRegistrationRef(e.target.value)} required maxLength={120} placeholder="เลขทะเบียนที่ใช้ยืนยันข้อมูล" />
+                </label>
+                <label>
+                  ชื่อผู้ประกอบการตามทะเบียน
+                  <input value={contactName} onChange={(e) => setContactName(e.target.value)} required maxLength={120} autoComplete="name" placeholder="ชื่อ-นามสกุลผู้ติดต่อหลัก" />
                 </label>
                 <label>
                   อำเภอ

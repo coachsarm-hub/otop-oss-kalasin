@@ -88,7 +88,7 @@ export default function ServiceDirectory() {
             <div className="service-info-card"><h3>ขั้นตอนรับบริการ</h3><ol>{services[selected].steps.map((step) => <li key={step}>{step}</li>)}</ol></div>
             <div className="service-info-card service-prepare"><h3>ควรเตรียมข้อมูล</h3><p>{services[selected].prepare}</p><small>เจ้าหน้าที่จะแนะนำเอกสารเพิ่มเติมตามกรณี</small></div>
           </div>
-          <div className="service-modal-actions"><a className="button primary" href={`/service-start?service=${SERVICE_CODES[selected]}`}>ขอใช้บริการผ่านแชท　→</a><button className="button outline" type="button" onClick={() => setShowDistricts(true)}>ติดต่อศูนย์อำเภอ　→</button><button className="button outline" type="button" onClick={close}>ปิด</button></div>
+          <div className="service-modal-actions"><a className="button primary" href={`/service-start?service=${SERVICE_CODES[selected]}`}>ใช้บริการด่วน　→</a><button className="button outline" type="button" onClick={() => setShowDistricts(true)}>ติดต่อศูนย์อำเภอ　→</button><button className="button outline" type="button" onClick={close}>ปิด</button></div>
         </div> : <div className="service-modal-body">
           <label className="district-search-label" htmlFor="district-search">ค้นหาอำเภอ</label>
           <input id="district-search" className="district-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="พิมพ์ชื่ออำเภอ เช่น สมเด็จ" autoFocus />

@@ -44,7 +44,8 @@ export default function ServiceStartPage() {
     event.preventDefault(); setBusy(true); setError('');
     try {
       if (identityType === 'ENTREPRENEUR') {
-        await startServiceChat({ identityType, registrationRef, displayName, consent: true, humanConfirmed: true, ...(service ? { serviceType: service } : {}) });
+        const cleanRef = registrationRef.normalize('NFKC').replace(/\s+/g, '');
+        await startServiceChat({ identityType, registrationRef: cleanRef, displayName, consent: true, humanConfirmed: true, ...(service ? { serviceType: service } : {}) });
       } else {
         await startServiceChat({ identityType, amphoeCode, displayName, phone, consent: true, humanConfirmed: true, ...(service ? { serviceType: service } : {}) });
       }
@@ -63,7 +64,10 @@ export default function ServiceStartPage() {
       </div>
       <h2>{identityType === 'ENTREPRENEUR' ? 'ยืนยันข้อมูลผู้ประกอบการ' : 'ข้อมูลสำหรับประสานงาน'}</h2>
       <p className="muted">{identityType === 'ENTREPRENEUR' ? 'กรอกเลขทะเบียนของกิจการ และชื่อผู้ใช้บริการ เพื่อบันทึกว่าใครเป็นผู้ติดต่อ' : 'เลือกอำเภอ กรอกชื่อและเบอร์โทรศัพท์ เพื่อให้เจ้าหน้าที่ติดต่อกลับได้'}</p>
-      {error && <p className="form-error" role="alert">{error}</p>}
+      {error && <div className="form-error" role="alert">
+        <p>{error}</p>
+        {identityType === 'ENTREPRENEUR' && <button type="button" className="button outline" onClick={() => { setIdentityType('GENERAL'); setError(''); }}>สลับไปใช้แบบบุคคลทั่วไป →</button>}
+      </div>}
       <form className="stack-form" onSubmit={handleSubmit}>
         {identityType === 'ENTREPRENEUR' ? <>
           <label>เลขทะเบียน / เลขผู้ประกอบการ<input required minLength={3} maxLength={120} value={registrationRef} onChange={(e) => setRegistrationRef(e.target.value)} autoComplete="off" /></label>

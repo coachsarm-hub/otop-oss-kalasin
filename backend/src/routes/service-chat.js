@@ -126,8 +126,16 @@ serviceChatRouter.post('/session', startLimiter, validateBody(startSchema), asyn
     const body = req.validatedBody;
     let sessionData;
     if (body.identityType === 'ENTREPRENEUR') {
+      const normalizedRef = body.registrationRef.normalize('NFKC').replace(/\s+/g, '');
       const organization = await prisma.organization.findFirst({
-        where: { otopRegistrationRef: body.registrationRef, active: true, amphoe: { active: true } },
+        where: {
+          active: true,
+          amphoe: { active: true },
+          OR: [
+            { otopRegistrationRef: normalizedRef },
+            { otopRegistrationRef: { equals: body.registrationRef.trim(), mode: 'insensitive' } },
+          ],
+        },
         select: { id: true, amphoeCode: true, active: true },
       });
       if (!organization) {

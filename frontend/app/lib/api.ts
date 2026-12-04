@@ -330,6 +330,56 @@ export async function createServiceReport(sessionId: string, payload: { outcome:
   await apiRequest(`/service-chat/admin/sessions/${sessionId}/reports`, { method: 'POST', body: JSON.stringify(payload) });
 }
 
+export async function listAdminSessionMessages(sessionId: string): Promise<ServiceChatMessage[]> {
+  const json = await apiRequest<{ data: ServiceChatMessage[] }>(`/service-chat/admin/sessions/${sessionId}/messages`);
+  return json.data || [];
+}
+
+export interface ManagedUserItem extends AuthUser {
+  active: boolean;
+  createdAt: string;
+}
+
+export async function listUsers(filters: { role?: UserRole; amphoeCode?: string; limit?: number } = {}): Promise<ManagedUserItem[]> {
+  const params = new URLSearchParams();
+  if (filters.role) params.set('role', filters.role);
+  if (filters.amphoeCode) params.set('amphoeCode', filters.amphoeCode);
+  params.set('limit', String(filters.limit || 100));
+  const json = await apiRequest<{ data: ManagedUserItem[] }>(`/users?${params.toString()}`);
+  return json.data || [];
+}
+
+export async function updateUserAccount(
+  userId: string,
+  payload: { active?: boolean; role?: UserRole; amphoeCode?: string | null }
+): Promise<ManagedUserItem> {
+  const json = await apiRequest<{ data: ManagedUserItem }>(`/users/${userId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+  return json.data;
+}
+
+export interface AuditLogItem {
+  id: string;
+  actorId?: string | null;
+  actor?: { id: string; displayName: string; email: string; role: UserRole } | null;
+  action: string;
+  resourceType: string;
+  resourceId?: string | null;
+  before?: Record<string, unknown> | null;
+  after?: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export async function listAuditLogs(filters: { resourceType?: string; limit?: number } = {}): Promise<AuditLogItem[]> {
+  const params = new URLSearchParams();
+  if (filters.resourceType) params.set('resourceType', filters.resourceType);
+  params.set('limit', String(filters.limit || 80));
+  const json = await apiRequest<{ data: AuditLogItem[] }>(`/audit?${params.toString()}`);
+  return json.data || [];
+}
+
 export async function listServiceRequests(status?: string): Promise<ServiceRequestItem[]> {
   const qs = status ? `?status=${encodeURIComponent(status)}&limit=50` : '?limit=50';
   const json = await apiRequest<{ data: ServiceRequestItem[] }>(`/service-requests${qs}`);
@@ -394,6 +444,16 @@ export async function updateServiceRequest(
     body: JSON.stringify(payload),
   });
   return json.data;
+}
+
+export async function assignServiceRequest(
+  requestId: string,
+  payload: { assigneeId: string; note?: string }
+): Promise<void> {
+  await apiRequest(`/service-requests/${requestId}/assignments`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function getDashboardSummary(): Promise<DashboardSummary> {

@@ -25,7 +25,13 @@ auditRouter.get('/', validateQuery(listQuerySchema), async (req, res, next) => {
       orderBy: { createdAt: 'desc' },
       take: limit,
     });
-    return res.json({ data: logs });
+    const actorIds = [...new Set(logs.map((item) => item.actorId).filter(Boolean))];
+    const actors = actorIds.length
+      ? await prisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, displayName: true, email: true, role: true } })
+      : [];
+    const actorMap = new Map(actors.map((user) => [user.id, user]));
+    const data = logs.map((log) => ({ ...log, actor: log.actorId ? (actorMap.get(log.actorId) || null) : null }));
+    return res.json({ data });
   } catch (error) {
     return next(error);
   }

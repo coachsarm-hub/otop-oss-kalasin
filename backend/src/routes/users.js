@@ -236,6 +236,59 @@ usersRouter.post('/', requireRoles('SYSTEM_ADMIN', 'CENTRAL_OFFICER'), validateB
   }
 });
 
+const updateUserSchema = z.object({
+  active: z.boolean().optional(),
+  role: z.enum(ROLES).optional(),
+  amphoeCode: z.string().trim().max(10).nullable().optional(),
+}).refine((value) => Object.keys(value).length > 0, { message: 'กรุณาระบุข้อมูลที่ต้องการแก้ไข' });
+
+usersRouter.patch('/:userId', requireRoles('SYSTEM_ADMIN'), validateBody(updateUserSchema), async (req, res, next) => {
+  try {
+    const userIdCheck = z.string().uuid().safeParse(req.params.userId);
+    if (!userIdCheck.success) {
+      return res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'รูปแบบ userId ไม่ถูกต้อง' } });
+    }
+    const existing = await prisma.user.findUnique({
+      where: { id: userIdCheck.data },
+      select: { id: true, email: true, displayName: true, role: true, amphoeCode: true, active: true },
+    });
+    if (!existing) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'ไม่พบบัญชีผู้ใช้' } });
+    }
+    if (existing.id === req.user.id && req.validatedBody.active === false) {
+      return res.status(422).json({ error: { code: 'SELF_DEACTIVATION_FORBIDDEN', message: 'ไม่สามารถปิดใช้งานบัญชีของตนเองได้' } });
+    }
+    const nextRole = req.validatedBody.role ?? existing.role;
+    const nextAmphoe = req.validatedBody.amphoeCode !== undefined ? req.validatedBody.amphoeCode : existing.amphoeCode;
+    if (nextRole === 'AMPHOE_OFFICER' && !nextAmphoe) {
+      return res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'เจ้าหน้าที่อำเภอต้องระบุอำเภอรับผิดชอบ' } });
+    }
+    const updated = await prisma.$transaction(async (tx) => {
+      const user = await tx.user.update({
+        where: { id: existing.id },
+        data: {
+          ...(req.validatedBody.active !== undefined ? { active: req.validatedBody.active } : {}),
+          ...(req.validatedBody.role !== undefined ? { role: req.validatedBody.role } : {}),
+          ...(req.validatedBody.amphoeCode !== undefined ? { amphoeCode: req.validatedBody.amphoeCode || null } : {}),
+        },
+        select: { id: true, email: true, displayName: true, role: true, amphoeCode: true, active: true, createdAt: true },
+      });
+      await recordAudit(tx, {
+        actorId: req.user.id,
+        action: 'USER_UPDATED',
+        resourceType: 'User',
+        resourceId: user.id,
+        before: { active: existing.active, role: existing.role, amphoeCode: existing.amphoeCode },
+        after: { active: user.active, role: user.role, amphoeCode: user.amphoeCode },
+      });
+      return user;
+    });
+    return res.json({ data: updated });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 usersRouter.post('/:userId/grants', requireRoles('SYSTEM_ADMIN', 'CENTRAL_OFFICER'), validateBody(grantSchema), async (req, res, next) => {
   try {
     const userIdCheck = z.string().uuid().safeParse(req.params.userId);

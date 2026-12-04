@@ -75,6 +75,28 @@ serviceChatRouter.get('/admin/sessions', authenticate, requireRoles('SYSTEM_ADMI
   } catch (error) { return next(error); }
 });
 
+serviceChatRouter.get('/admin/sessions/:sessionId/messages', authenticate, requireRoles('SYSTEM_ADMIN', 'CENTRAL_OFFICER', 'PROVINCE_OFFICER', 'AMPHOE_OFFICER'), async (req, res, next) => {
+  try {
+    const id = z.string().uuid().safeParse(req.params.sessionId);
+    if (!id.success) return res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'รหัสประวัติบริการไม่ถูกต้อง' } });
+    const session = await prisma.serviceChatSession.findUnique({
+      where: { id: id.data },
+      select: { id: true, amphoeCode: true, displayName: true, identityType: true },
+    });
+    if (!session) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'ไม่พบประวัติการใช้บริการ' } });
+    if (req.user.role === 'AMPHOE_OFFICER' && session.amphoeCode !== req.user.amphoeCode) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'ไม่พบประวัติการใช้บริการในพื้นที่ของคุณ' } });
+    }
+    const messages = await prisma.serviceChatMessage.findMany({
+      where: { sessionId: session.id },
+      orderBy: { createdAt: 'asc' },
+      take: 200,
+      select: { id: true, sender: true, content: true, citations: true, createdAt: true },
+    });
+    return res.json({ data: messages.map((m) => ({ id: m.id, role: m.sender === 'USER' ? 'user' : 'assistant', content: m.content, citations: m.citations, createdAt: m.createdAt })) });
+  } catch (error) { return next(error); }
+});
+
 serviceChatRouter.post('/admin/sessions/:sessionId/reports', authenticate, requireRoles('SYSTEM_ADMIN', 'CENTRAL_OFFICER', 'PROVINCE_OFFICER', 'AMPHOE_OFFICER'), validateBody(reportSchema), async (req, res, next) => {
   try {
     const id = z.string().uuid().safeParse(req.params.sessionId);

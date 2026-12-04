@@ -3,7 +3,7 @@
 import { FormEvent, Fragment, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import ExcelJS from 'exceljs';
-import { AdminServiceSession, AdminSettings, AuthUser, createServiceReport, getAdminServiceForms, getMe, listAdminServiceSessions, ServiceType } from '../../lib/api';
+import { AdminServiceSession, AdminSettings, AuthUser, createServiceReport, getAdminServiceForms, getMe, listAdminServiceSessions, listAdminSessionMessages, ServiceChatMessage, ServiceType } from '../../lib/api';
 
 const staffRoles = ['SYSTEM_ADMIN', 'CENTRAL_OFFICER', 'PROVINCE_OFFICER', 'AMPHOE_OFFICER'];
 const flags = [
@@ -33,6 +33,8 @@ export default function ServiceReportsPage() {
   const [from, setFrom] = useState(''); const [to, setTo] = useState('');
   const [serviceType, setServiceType] = useState<ServiceType | ''>('');
   const [active, setActive] = useState(''); const [outcome, setOutcome] = useState('SERVED');
+  const [transcriptId, setTranscriptId] = useState('');
+  const [transcriptMessages, setTranscriptMessages] = useState<ServiceChatMessage[]>([]);
   const [selectedFlags, setSelectedFlags] = useState<string[]>([]); const [notes, setNotes] = useState('');
   const [formData, setFormData] = useState<Record<string, string | boolean>>({});
   const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [busy, setBusy] = useState(false);
@@ -48,6 +50,18 @@ export default function ServiceReportsPage() {
     finally { setBusy(false); }
   }
   useEffect(() => { getMe().then((me) => { setUser(me); if (me && staffRoles.includes(me.role)) { void load({ from: '', to: '', serviceType: '' }); void getAdminServiceForms().then(setServiceForms).catch(() => setServiceForms([])); } }); }, []);
+
+  async function toggleTranscript(sessionId: string) {
+    if (transcriptId === sessionId) { setTranscriptId(''); setTranscriptMessages([]); return; }
+    setBusy(true); setError('');
+    try {
+      const msgs = await listAdminSessionMessages(sessionId);
+      setTranscriptMessages(msgs);
+      setTranscriptId(sessionId);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'โหลดประวัติสนทนาไม่สำเร็จ');
+    } finally { setBusy(false); }
+  }
 
   async function saveReport(event: FormEvent<HTMLFormElement>, sessionId: string) {
     event.preventDefault(); setBusy(true); setError(''); setNotice('');
@@ -91,7 +105,8 @@ export default function ServiceReportsPage() {
     {error && <p className="form-error" role="alert">{error}</p>}{notice && <p className="form-success" role="status">{notice}</p>}
     <section className="panel"><h2>รายการผู้เข้าใช้บริการ ({sessions.length}{sessions.length === 500 ? '+' : ''})</h2>
       {sessions.length === 0 ? <p className="muted">ไม่พบประวัติในตัวกรองนี้</p> : <div className="import-table-wrap"><table className="import-table"><thead><tr><th>วันเวลา</th><th>อำเภอ</th><th>ผู้ติดต่อ / กิจการ</th><th>บริการ</th><th>ข้อความ</th><th>ผลล่าสุด</th><th className="no-print">แบบฟอร์ม</th></tr></thead><tbody>
-        {sessions.map((session) => { const report = session.reports[0]; const form = serviceForms.find((item) => item.serviceType === session.serviceType); return <Fragment key={session.id}><tr><td>{new Date(session.createdAt).toLocaleString('th-TH')}</td><td>{session.amphoeCode}</td><td><strong>{session.displayName}</strong>{session.organization && <small>{session.organization.name}</small>}{session.phone && <small>{session.phone}</small>}</td><td>{serviceNames[session.serviceType || ''] || 'ทั่วไป'}</td><td>{session.messageCount}</td><td>{report ? `${outcomeNames[report.outcome] || report.outcome} · ${report.actor.displayName}` : 'ยังไม่บันทึก'}</td><td className="no-print"><button className="mini-btn" onClick={() => { setActive(active === session.id ? '' : session.id); setSelectedFlags(report?.actionFlags || []); setNotes(report?.notes || ''); setOutcome(report?.outcome || 'SERVED'); setFormData(report?.formData || {}); }}>บันทึกผล</button></td></tr>
+        {sessions.map((session) => { const report = session.reports[0]; const form = serviceForms.find((item) => item.serviceType === session.serviceType); return <Fragment key={session.id}><tr><td>{new Date(session.createdAt).toLocaleString('th-TH')}</td><td>{session.amphoeCode}</td><td><strong>{session.displayName}</strong>{session.organization && <small>{session.organization.name}</small>}{session.phone && <small>{session.phone}</small>}</td><td>{serviceNames[session.serviceType || ''] || 'ทั่วไป'}</td><td>{session.messageCount}</td><td>{report ? `${outcomeNames[report.outcome] || report.outcome} · ${report.actor.displayName}` : 'ยังไม่บันทึก'}</td><td className="no-print action-row"><button className="mini-btn" type="button" onClick={() => toggleTranscript(session.id)}>{transcriptId === session.id ? 'ซ่อนแชท' : 'ดูแชท'}</button><button className="mini-btn" onClick={() => { setActive(active === session.id ? '' : session.id); setSelectedFlags(report?.actionFlags || []); setNotes(report?.notes || ''); setOutcome(report?.outcome || 'SERVED'); setFormData(report?.formData || {}); }}>บันทึกผล</button></td></tr>
+          {transcriptId === session.id && <tr key={`${session.id}-chat`} className="report-detail-row"><td colSpan={7}><div><strong>ประวัติการสนทนา ({transcriptMessages.length} ข้อความ)</strong>{transcriptMessages.length === 0 ? <p className="muted">ยังไม่มีข้อความในเซสชันนี้</p> : <ul className="request-list" style={{ marginTop: '0.5rem' }}>{transcriptMessages.map((msg) => <li key={msg.id} className="request-item"><div><small>{msg.role === 'user' ? session.displayName : 'ผู้ช่วยข้อมูล OTOP'} · {new Date(msg.createdAt).toLocaleString('th-TH')}</small><p>{msg.content}</p></div></li>)}</ul>}</div></td></tr>}
           {active === session.id && <tr key={`${session.id}-form`} className="report-detail-row"><td colSpan={7}><form className="stack-form report-form" onSubmit={(event) => saveReport(event, session.id)}><label>ผลบริการ<select value={outcome} onChange={(e) => setOutcome(e.target.value)}><option value="SERVED">ให้บริการแล้ว</option><option value="FOLLOW_UP">นัดติดตาม</option><option value="REFERRED">ส่งต่อหน่วยงาน</option><option value="PENDING">รอดำเนินการ</option></select></label>
             <h3>{form?.title || 'รายการดำเนินการ'}</h3>{form?.fields?.length ? form.fields.map((field) => <label key={field.key}>{field.label}{field.type === 'checkbox' ? <input type="checkbox" checked={Boolean(formData[field.key])} onChange={(event) => { setFormData((old) => ({ ...old, [field.key]: event.target.checked })); setSelectedFlags((old) => event.target.checked ? [...new Set([...old, field.key])] : old.filter((item) => item !== field.key)); }} /> : field.type === 'textarea' ? <textarea required={field.required} value={String(formData[field.key] || '')} onChange={(event) => setFormData((old) => ({ ...old, [field.key]: event.target.value }))} /> : <input required={field.required} value={String(formData[field.key] || '')} onChange={(event) => setFormData((old) => ({ ...old, [field.key]: event.target.value }))} />}</label>) : <fieldset><legend>รายการดำเนินการ</legend>{flags.map(([key, label]) => <label key={key} className="report-check"><input type="checkbox" checked={selectedFlags.includes(key)} onChange={(event) => setSelectedFlags((old) => event.target.checked ? [...old, key] : old.filter((item) => item !== key))} />{label}</label>)}</fieldset>}
             <label>บันทึกสรุป<textarea required minLength={3} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} /></label><button className="button primary" disabled={busy}>บันทึกแบบฟอร์ม</button></form></td></tr>}

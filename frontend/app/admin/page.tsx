@@ -4,13 +4,17 @@ import { useEffect, useState } from 'react';
 import {
   AuthUser,
   DashboardSummary,
+  ManagedUserItem,
   OhkStatus,
   RequestStatus,
   ServiceRequestItem,
+  assignServiceRequest,
   fetchOhkStatus,
   getDashboardSummary,
   getMe,
+  getServiceRequest,
   listServiceRequests,
+  listUsers,
   logout,
   updateServiceRequest,
 } from '../lib/api';
@@ -42,6 +46,10 @@ export default function AdminHome() {
   const [ohkStatus, setOhkStatus] = useState<OhkStatus | null>(null);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [requests, setRequests] = useState<ServiceRequestItem[]>([]);
+  const [selectedRequest, setSelectedRequest] = useState<ServiceRequestItem | null>(null);
+  const [officers, setOfficers] = useState<ManagedUserItem[]>([]);
+  const [assigneeId, setAssigneeId] = useState('');
+  const [assignNote, setAssignNote] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
@@ -54,6 +62,10 @@ export default function AdminHome() {
         const [dash, reqs] = await Promise.all([getDashboardSummary(), listServiceRequests()]);
         setSummary(dash);
         setRequests(reqs);
+        if (['PROVINCE_OFFICER', 'CENTRAL_OFFICER', 'SYSTEM_ADMIN'].includes(me.role)) {
+          const staff = await listUsers({ limit: 100 });
+          setOfficers(staff.filter((u) => u.active && ['AMPHOE_OFFICER', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER', 'SYSTEM_ADMIN'].includes(u.role)));
+        }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'ไม่สามารถโหลดข้อมูลคำขอได้');
       }
@@ -63,6 +75,34 @@ export default function AdminHome() {
   useEffect(() => {
     loadAdminData();
   }, []);
+
+  async function handleInspectRequest(requestId: string) {
+    setError('');
+    try {
+      const detail = await getServiceRequest(requestId);
+      setSelectedRequest(detail);
+      setAssigneeId('');
+      setAssignNote('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'ไม่สามารถโหลดรายละเอียดคำขอได้');
+    }
+  }
+
+  async function handleAssignRequest() {
+    if (!selectedRequest || !assigneeId) return;
+    setError('');
+    setNotice('');
+    try {
+      await assignServiceRequest(selectedRequest.id, { assigneeId, note: assignNote.trim() || undefined });
+      setNotice('มอบหมายงานคำขอเรียบร้อยแล้ว');
+      const [detail, reqs] = await Promise.all([getServiceRequest(selectedRequest.id), listServiceRequests()]);
+      setSelectedRequest(detail);
+      setRequests(reqs);
+      setAssignNote('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'ไม่สามารถมอบหมายงานได้');
+    }
+  }
 
   async function handleTransition(requestId: string, status: RequestStatus) {
     setError('');
@@ -97,6 +137,8 @@ export default function AdminHome() {
         <a href="/admin/landing">Landing Page</a>
         <a href="/admin/knowledge">คลังความรู้ RAG</a>
         {user?.role === 'SYSTEM_ADMIN' && <a href="/admin/users">บัญชีและคำเชิญเจ้าหน้าที่</a>}
+        {user && ['SYSTEM_ADMIN', 'CENTRAL_OFFICER', 'PROVINCE_OFFICER'].includes(user.role) && <a href="/admin/audit">บันทึกตรวจสอบ</a>}
+        {user?.role === 'SYSTEM_ADMIN' && <a href="/admin/settings">ตั้งค่าระบบและ API</a>}
         {user && ['SYSTEM_ADMIN', 'AMPHOE_OFFICER', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER'].includes(user.role) && <a href="/admin/import">นำเข้าข้อมูลกิจการ</a>}
         {user && ['SYSTEM_ADMIN', 'AMPHOE_OFFICER'].includes(user.role) && <a href="/admin/good-kalasin">ของดีกาฬสินธุ์ • สินค้าแนะนำ</a>}
         <a href="#ohk">OHK Shop</a>
@@ -177,22 +219,31 @@ export default function AdminHome() {
         )}
 
         <div className="admin-grid">
-          {modules.map(([number, title, desc]) => (
-            <article key={number}>
-              <span>{number}</span>
-              <h2>{title}</h2>
-              <p>{desc}</p>
-              {user && ['SYSTEM_ADMIN', 'AMPHOE_OFFICER', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER'].includes(user.role) && number === '09'
-                ? <a href="/admin/import"><b>เปิดนำเข้าข้อมูล　›</b></a>
-                : user?.role === 'SYSTEM_ADMIN' && number === '04'
-                  ? <a href="/admin/settings"><b>เปิดจัดการเนื้อหาและตั้งค่า　›</b></a>
-                  : user?.role === 'SYSTEM_ADMIN' && number === '07'
-                    ? <a href="/admin/users"><b>เปิดบัญชีและคำเชิญ　›</b></a>
-                    : user && ['SYSTEM_ADMIN', 'AMPHOE_OFFICER', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER'].includes(user.role) && number === '10'
-                  ? <a href="/admin/reports"><b>เปิดรายงาน　›</b></a>
-                  : <b>ตั้งค่าโมดูล　›</b>}
-            </article>
-          ))}
+          {modules.map(([number, title, desc]) => {
+            const canStaff = user && ['SYSTEM_ADMIN', 'AMPHOE_OFFICER', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER'].includes(user.role);
+            const canAudit = user && ['SYSTEM_ADMIN', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER'].includes(user.role);
+            const linkByModule: Record<string, { href: string; label: string } | null> = {
+              '01': canStaff ? { href: '#requests', label: 'ดูภาพรวมคำขอ　›' } : null,
+              '02': canStaff ? { href: '#requests', label: 'จัดการคำขอ　›' } : null,
+              '03': canStaff ? { href: '/admin/organizations', label: 'จัดการผู้ประกอบการ　›' } : null,
+              '04': user?.role === 'SYSTEM_ADMIN' ? { href: '/admin/settings', label: 'จัดการเนื้อหา/ตั้งค่า　›' } : { href: '/admin/landing', label: 'เปิด Landing CMS　›' },
+              '05': { href: '/admin/knowledge', label: 'เปิดคลังความรู้　›' },
+              '06': { href: '#ohk', label: 'ดูสถานะ OHK　›' },
+              '07': user?.role === 'SYSTEM_ADMIN' ? { href: '/admin/users', label: 'เปิดบัญชีและคำเชิญ　›' } : null,
+              '08': canAudit ? { href: '/admin/audit', label: 'เปิดบันทึกตรวจสอบ　›' } : null,
+              '09': canStaff ? { href: '/admin/import', label: 'เปิดนำเข้าข้อมูล　›' } : null,
+              '10': canStaff ? { href: '/admin/reports', label: 'เปิดรายงาน　›' } : null,
+            };
+            const target = linkByModule[number];
+            return (
+              <article key={number}>
+                <span>{number}</span>
+                <h2>{title}</h2>
+                <p>{desc}</p>
+                {target ? <a href={target.href}><b>{target.label}</b></a> : <b>จำกัดตามสิทธิ์　›</b>}
+              </article>
+            );
+          })}
         </div>
 
         {requests.length > 0 && (
@@ -209,6 +260,9 @@ export default function AdminHome() {
                       <p>{req.organization?.name || req.organizationId}</p>
                     </div>
                     <div className="action-row">
+                      <button type="button" className="mini-btn" onClick={() => handleInspectRequest(req.id)}>
+                        รายละเอียด / มอบหมาย
+                      </button>
                       {nextOptions.map((nextSt) => (
                         <button key={nextSt} type="button" className="mini-btn" onClick={() => handleTransition(req.id, nextSt)}>
                           → {nextSt}
@@ -219,6 +273,46 @@ export default function AdminHome() {
                 );
               })}
             </ul>
+
+            {selectedRequest && (
+              <div className="panel" style={{ marginTop: '1rem' }}>
+                <div className="admin-header">
+                  <div>
+                    <h3>{selectedRequest.subject}</h3>
+                    <p className="muted">สถานะ: {selectedRequest.status} · กิจการ: {selectedRequest.organization?.name || selectedRequest.organizationId}</p>
+                  </div>
+                  <button type="button" className="button outline" onClick={() => setSelectedRequest(null)}>ปิด</button>
+                </div>
+                <p>{selectedRequest.description}</p>
+                {selectedRequest.attachments && selectedRequest.attachments.length > 0 && (
+                  <div style={{ marginTop: '0.75rem' }}>
+                    <strong>ไฟล์หลักฐาน ({selectedRequest.attachments.length})</strong>
+                    <ul>
+                      {selectedRequest.attachments.map((att) => (
+                        <li key={att.id}>
+                          <a href={`/api/v1/attachments/${att.id}/content`} target="_blank" rel="noreferrer">{att.originalName}</a> ({att.contentType})
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {officers.length > 0 && (
+                  <div className="stack-form" style={{ marginTop: '1rem' }}>
+                    <strong>มอบหมายเจ้าหน้าที่รับผิดชอบ</strong>
+                    <select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)}>
+                      <option value="">เลือกเจ้าหน้าที่</option>
+                      {officers.map((officer) => (
+                        <option key={officer.id} value={officer.id}>
+                          {officer.displayName} ({officer.role}{officer.amphoeCode ? ` • ${officer.amphoeCode}` : ''})
+                        </option>
+                      ))}
+                    </select>
+                    <input value={assignNote} onChange={(e) => setAssignNote(e.target.value)} placeholder="หมายเหตุการมอบหมาย (ถ้ามี)" maxLength={500} />
+                    <button type="button" className="button primary" disabled={!assigneeId} onClick={handleAssignRequest}>ยืนยันมอบหมายงาน</button>
+                  </div>
+                )}
+              </div>
+            )}
           </section>
         )}
 

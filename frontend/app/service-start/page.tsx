@@ -66,7 +66,7 @@ export default function ServiceStartPage() {
       <form className="stack-form" onSubmit={handleSubmit}>
         {identityType === 'ENTREPRENEUR' ? <>
           <label>เลขทะเบียน / เลขผู้ประกอบการ<input required minLength={3} maxLength={120} value={registrationRef} onChange={(e) => setRegistrationRef(e.target.value)} autoComplete="off" /></label>
-          <label>ชื่อผู้ประกอบการตามทะเบียน<input required minLength={2} maxLength={120} value={displayName} onChange={(e) => setDisplayName(e.target.value)} autoComplete="name" /></label>
+          <label>ชื่อ-สกุล ผู้ใช้บริการ<input required minLength={2} maxLength={120} value={displayName} onChange={(e) => setDisplayName(e.target.value)} autoComplete="name" /></label>
         </> : <>
           <label>อำเภอ<select value={amphoeCode} onChange={(e) => setAmphoeCode(e.target.value)} required>{areas.map((area) => <option key={area.code} value={area.code}>{area.nameTh}</option>)}</select></label>
           <label>ชื่อ–นามสกุล<input required minLength={2} maxLength={120} value={displayName} onChange={(e) => setDisplayName(e.target.value)} autoComplete="name" /></label>

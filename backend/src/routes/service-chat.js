@@ -161,6 +161,15 @@ serviceChatRouter.post('/session', startLimiter, validateBody(startSchema), asyn
         select: { id: true, amphoeCode: true, active: true },
       });
       if (!organization) {
+        const activeCount = await prisma.organization.count({ where: { active: true } });
+        if (activeCount === 0) {
+          return res.status(404).json({
+            error: {
+              code: 'ORGANIZATIONS_NOT_SEEDED',
+              message: 'ระบบยังไม่มีข้อมูลผู้ประกอบการในฐานข้อมูล กรุณานำเข้าข้อมูลผ่าน /admin/import หรือสลับไปใช้แบบบุคคลทั่วไป',
+            },
+          });
+        }
         return res.status(404).json({ error: { code: 'ORGANIZATION_NOT_FOUND', message: 'ไม่พบกิจการจากเลขทะเบียนนี้ กรุณาตรวจสอบเลขทะเบียนหรือติดต่อเจ้าหน้าที่' } });
       }
       sessionData = {

@@ -2,7 +2,7 @@
 buildCommand = "npm ci && npm run db:generate"
 
 [deploy]
-preDeployCommand = ["npm run db:deploy"]
+preDeployCommand = ["npm run db:deploy", "npm run db:seed"]
 startCommand = "npm start"
 healthcheckPath = "/health"
 healthcheckTimeout = 60

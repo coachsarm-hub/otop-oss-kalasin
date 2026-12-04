@@ -2,6 +2,14 @@
 
 เอกสารแนวทางปฏิบัติการสำหรับช่วง Pilot, การสำรอง/กู้คืนข้อมูล และการตรวจสอบก่อนเปิดใช้งานจริง
 
+## 0. Admin configuration release
+- Railway API `preDeployCommand` runs `npm run db:deploy`; verify the `202612040005_admin_configuration` migration is applied before using `/admin/settings`.
+- Configure a dedicated `SETTINGS_ENCRYPTION_KEY` containing 64 random hexadecimal characters. If omitted, the app derives the encryption key from `JWT_SECRET`; rotate integration API keys again after rotating `JWT_SECRET`.
+- Super Admin can set the RAG model/API key, email template, service forms, and CMS drafts from `/admin/settings`. Secrets are write-only and stored using AES-256-GCM.
+- Staff invitation emails remain manual one-time links. The email sender provider is stored as configuration only; no contact data or invitation token is sent to an external email service.
+- Staff workbook import reads only district and username columns and ignores the password column. Add verified email addresses before generating 24-hour one-time password setup links.
+- Organization importer accepts `.xlsx` and UTF-8 `.csv`. Service report exports include CSV, `.xlsx`, and print-to-PDF.
+
 ## 1. การตรวจสอบสถานะระบบ (Health & Readiness)
 - **Liveness:** `GET /health` → คืน `200 { status: "ok" }`
 - **Readiness:** `GET /ready` → ตรวจสอบการเชื่อมต่อ PostgreSQL (`SELECT 1`) และจำนวนงานใน `BackgroundJob` (คืน `503` หากฐานข้อมูลไม่พร้อม)

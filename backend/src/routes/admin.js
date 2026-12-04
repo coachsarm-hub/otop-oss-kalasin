@@ -5,8 +5,64 @@ const { prisma } = require('../lib/prisma');
 const { recordAudit } = require('../lib/audit');
 const { authenticate, requireRoles } = require('../middleware/auth');
 const { validateBody } = require('../middleware/validate');
+const { encrypt } = require('../lib/secret-store');
 
 const adminRouter = Router();
+
+const settingsSchema = z.object({
+  integrations: z.object({
+    openAiApiKey: z.string().max(500).optional(),
+    openAiModel: z.string().trim().min(2).max(100).optional(),
+    resendApiKey: z.string().max(500).optional(),
+    emailFrom: z.string().trim().max(200).optional(),
+  }).optional(),
+  templates: z.array(z.object({ key: z.string().regex(/^[a-z0-9_-]{2,80}$/), subject: z.string().trim().min(2).max(300), body: z.string().min(1).max(10000) })).max(20).optional(),
+  forms: z.array(z.object({ serviceType: z.enum(['PRODUCT_DEVELOPMENT', 'STANDARDS', 'FUNDING', 'MARKET_ACCESS']), title: z.string().trim().min(2).max(200), fields: z.array(z.object({ key: z.string().regex(/^[a-zA-Z0-9_-]{1,60}$/), label: z.string().trim().min(1).max(160), type: z.enum(['text', 'textarea', 'checkbox']), required: z.boolean().default(false) })).max(40), active: z.boolean().default(true) })).max(4).optional(),
+});
+
+adminRouter.get('/settings', authenticate, requireRoles('SYSTEM_ADMIN'), async (_req, res, next) => {
+  try {
+    const [integrations, templates, forms] = await Promise.all([
+      prisma.systemIntegration.findMany({ select: { key: true, updatedAt: true } }),
+      prisma.emailTemplate.findMany({ orderBy: { key: 'asc' } }),
+      prisma.serviceFormDefinition.findMany({ orderBy: { serviceType: 'asc' } }),
+    ]);
+    return res.json({ data: {
+      integrations: Object.fromEntries(['OPENAI_API_KEY', 'RESEND_API_KEY', 'OPENAI_MODEL', 'EMAIL_FROM'].map((key) => [key, { configured: integrations.some((item) => item.key === key), updatedAt: integrations.find((item) => item.key === key)?.updatedAt || null }])),
+      templates, forms,
+    } });
+  } catch (error) { return next(error); }
+});
+
+adminRouter.get('/service-forms', authenticate, requireRoles('SYSTEM_ADMIN', 'CENTRAL_OFFICER', 'PROVINCE_OFFICER', 'AMPHOE_OFFICER'), async (_req, res, next) => {
+  try {
+    const forms = await prisma.serviceFormDefinition.findMany({ where: { active: true }, orderBy: { serviceType: 'asc' } });
+    return res.json({ data: forms });
+  } catch (error) { return next(error); }
+});
+
+adminRouter.put('/settings', authenticate, requireRoles('SYSTEM_ADMIN'), validateBody(settingsSchema), async (req, res, next) => {
+  try {
+    const { integrations = {}, templates = [], forms = [] } = req.validatedBody;
+    const secretValues = { OPENAI_API_KEY: integrations.openAiApiKey, RESEND_API_KEY: integrations.resendApiKey };
+    const modelValues = { OPENAI_MODEL: integrations.openAiModel, EMAIL_FROM: integrations.emailFrom };
+    const result = await prisma.$transaction(async (tx) => {
+      for (const [key, value] of Object.entries(secretValues)) if (value?.trim()) {
+        const encrypted = encrypt(value.trim());
+        await tx.systemIntegration.upsert({ where: { key }, create: { key, ...encrypted, updatedById: req.user.id }, update: { ...encrypted, updatedById: req.user.id } });
+      }
+      for (const [key, value] of Object.entries(modelValues)) if (value?.trim()) {
+        const encrypted = encrypt(value.trim());
+        await tx.systemIntegration.upsert({ where: { key }, create: { key, ...encrypted, updatedById: req.user.id }, update: { ...encrypted, updatedById: req.user.id } });
+      }
+      for (const template of templates) await tx.emailTemplate.upsert({ where: { key: template.key }, create: { ...template, updatedById: req.user.id }, update: { subject: template.subject, body: template.body, updatedById: req.user.id } });
+      for (const form of forms) await tx.serviceFormDefinition.upsert({ where: { serviceType: form.serviceType }, create: { ...form, updatedById: req.user.id }, update: { title: form.title, fields: form.fields, active: form.active, updatedById: req.user.id } });
+      await recordAudit(tx, { actorId: req.user.id, action: 'SYSTEM_SETTINGS_UPDATED', resourceType: 'SystemSettings', after: { integrationKeysUpdated: Object.entries({ ...secretValues, ...modelValues }).filter(([, value]) => value?.trim()).map(([key]) => key), templatesUpdated: templates.map((item) => item.key), formsUpdated: forms.map((item) => item.serviceType) } });
+      return true;
+    });
+    return res.json({ data: { saved: result } });
+  } catch (error) { return next(error); }
+});
 
 adminRouter.get(
   '/modules',

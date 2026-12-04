@@ -2,6 +2,7 @@
 
 import { ChangeEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import ExcelJS from 'exceljs';
 import {
   applyOrganizationImport, AreaItem, AuthUser, getMe, OrganizationImportPreview,
   previewOrganizationImport, fetchAreas,
@@ -92,8 +93,24 @@ export default function OrganizationImportPage() {
     if (!file) return;
     setError(''); setNotice(''); setPreview(null); setRows([]); setFilename(file.name);
     try {
-      if (!file.name.toLocaleLowerCase().endsWith('.csv')) throw new Error('ระยะแรกให้นำเข้าไฟล์ CSV UTF-8 ที่บันทึกจาก Excel');
-      const parsedRows = makeRows(await file.text(), areas);
+      const lowerName = file.name.toLocaleLowerCase();
+      let csvText: string;
+      if (lowerName.endsWith('.csv')) csvText = await file.text();
+      else if (lowerName.endsWith('.xlsx')) {
+        const workbook = new ExcelJS.Workbook();
+        await workbook.xlsx.load(await file.arrayBuffer());
+        const worksheet = workbook.worksheets[0];
+        if (!worksheet) throw new Error('ไม่พบแผ่นงานในไฟล์ Excel');
+        csvText = Array.from({ length: worksheet.rowCount }, (_, rowIndex) => {
+          const row = worksheet.getRow(rowIndex + 1);
+          return Array.from({ length: worksheet.columnCount }, (_, colIndex) => {
+            const value = row.getCell(colIndex + 1).value;
+            const text = value && typeof value === 'object' && 'text' in value ? String(value.text) : value == null ? '' : String(value);
+            return `"${text.replaceAll('"', '""')}"`;
+          }).join(',');
+        }).join('\n');
+      } else throw new Error('รองรับไฟล์ .xlsx หรือ .csv UTF-8');
+      const parsedRows = makeRows(csvText, areas);
       if (parsedRows.length > 1000) throw new Error('นำเข้าได้ไม่เกิน 1,000 รายการต่อรอบ');
       if (parsedRows.length === 0) throw new Error('ไม่พบแถวข้อมูลในไฟล์');
       setRows(parsedRows);
@@ -124,10 +141,10 @@ export default function OrganizationImportPage() {
   return <main className="portal-shell">
     <section className="portal-head"><p className="eyebrow">ADMIN • DATA MANAGEMENT</p><h1>นำเข้าข้อมูลผู้ประกอบการ</h1><p>ตรวจข้อมูลและขอบเขตอำเภอก่อนบันทึกทุกครั้ง</p></section>
     <section className="panel import-panel">
-      <h2>เลือกไฟล์ CSV จาก Excel</h2>
+      <h2>เลือกไฟล์ Excel หรือ CSV</h2>
       <p>ใช้คอลัมน์ เลขผู้ประกอบการ, ชื่อกลุ่ม/องค์กร/กิจการ และอำเภอ/เขต ส่วนชื่อผู้ติดต่อและเบอร์โทรเป็นข้อมูลเสริม</p>
       <p className="privacy-note">ไฟล์รายชื่อเจ้าหน้าที่ที่มีรหัสผ่านไม่ควรนำเข้าโดยตรง ให้แยกไฟล์และเปลี่ยนรหัสผ่านเดิมก่อนจัดทำบัญชีเจ้าหน้าที่</p>
-      <label className="stack-form">ไฟล์ข้อมูล<input type="file" accept=".csv,text/csv" onChange={chooseFile} /></label>
+      <label className="stack-form">ไฟล์ข้อมูล<input type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={chooseFile} /></label>
       {filename && <p>ไฟล์: <strong>{filename}</strong> · {rows.length.toLocaleString()} แถว</p>}
       <div className="action-row"><button className="button outline" type="button" disabled={!rows.length || busy} onClick={handlePreview}>{busy ? 'กำลังตรวจ…' : 'ตรวจตัวอย่างและข้อมูลซ้ำ'}</button></div>
     </section>

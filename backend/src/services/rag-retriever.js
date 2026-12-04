@@ -1,4 +1,5 @@
 const { prisma } = require('../lib/prisma');
+const { getIntegrationSecret } = require('../lib/secret-store');
 const { kalasinAmphoes } = require('./areas');
 
 const SYSTEM_REFERENCE_DOCS = [
@@ -103,12 +104,19 @@ async function retrieveApprovedChunks({ query, audience, amphoeCode, limit = 4 }
 }
 
 async function synthesizeAnswerWithOpenAI(query, chunks) {
-  const apiKey = process.env.OPENAI_API_KEY;
+  let apiKey = process.env.OPENAI_API_KEY;
+  let configuredModel = process.env.OPENAI_MODEL;
+  if (!apiKey) {
+    try {
+      apiKey = await getIntegrationSecret('OPENAI_API_KEY');
+      configuredModel = configuredModel || await getIntegrationSecret('OPENAI_MODEL');
+    } catch { return null; }
+  }
   if (!apiKey || chunks.length === 0) {
     return null;
   }
 
-  const model = process.env.OPENAI_MODEL || 'gpt-4o-mini';
+  const model = configuredModel || 'gpt-4o-mini';
   const contextText = chunks
     .map((c, idx) => `[${idx + 1}] ${c.title}: ${c.content}`)
     .join('\n\n');

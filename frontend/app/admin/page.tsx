@@ -184,7 +184,11 @@ export default function AdminHome() {
               <p>{desc}</p>
               {user && ['SYSTEM_ADMIN', 'AMPHOE_OFFICER', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER'].includes(user.role) && number === '09'
                 ? <a href="/admin/import"><b>เปิดนำเข้าข้อมูล　›</b></a>
-                : user && ['SYSTEM_ADMIN', 'AMPHOE_OFFICER', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER'].includes(user.role) && number === '10'
+                : user?.role === 'SYSTEM_ADMIN' && number === '04'
+                  ? <a href="/admin/settings"><b>เปิดจัดการเนื้อหาและตั้งค่า　›</b></a>
+                  : user?.role === 'SYSTEM_ADMIN' && number === '07'
+                    ? <a href="/admin/users"><b>เปิดบัญชีและคำเชิญ　›</b></a>
+                    : user && ['SYSTEM_ADMIN', 'AMPHOE_OFFICER', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER'].includes(user.role) && number === '10'
                   ? <a href="/admin/reports"><b>เปิดรายงาน　›</b></a>
                   : <b>ตั้งค่าโมดูล　›</b>}
             </article>

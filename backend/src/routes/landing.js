@@ -26,10 +26,20 @@ landingRouter.get('/published', async (_req, res, next) => {
   }
 });
 
+landingRouter.get('/page/:slug', async (req, res, next) => {
+  try {
+    const slug = z.string().trim().min(1).max(100).safeParse(req.params.slug);
+    if (!slug.success) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'ไม่พบหน้าเว็บไซต์' } });
+    const page = await prisma.landingPage.findFirst({ where: { slug: slug.data, status: 'PUBLISHED' } });
+    if (!page) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'ไม่พบหน้าเว็บไซต์' } });
+    return res.json({ data: page });
+  } catch (error) { return next(error); }
+});
+
 landingRouter.get(
   '/drafts',
   authenticate,
-  requireRoles('CONTENT_EDITOR', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER'),
+  requireRoles('SYSTEM_ADMIN', 'CONTENT_EDITOR', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER'),
   async (_req, res, next) => {
     try {
       const pages = await prisma.landingPage.findMany({
@@ -46,7 +56,7 @@ landingRouter.get(
 landingRouter.post(
   '/drafts',
   authenticate,
-  requireRoles('CONTENT_EDITOR', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER'),
+  requireRoles('SYSTEM_ADMIN', 'CONTENT_EDITOR', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER'),
   validateBody(draftSchema),
   async (req, res, next) => {
     try {
@@ -98,7 +108,7 @@ landingRouter.post(
 landingRouter.post(
   '/:id/publish',
   authenticate,
-  requireRoles('PROVINCE_OFFICER', 'CENTRAL_OFFICER'),
+  requireRoles('SYSTEM_ADMIN', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER'),
   async (req, res, next) => {
     try {
       const idCheck = z.string().uuid().safeParse(req.params.id);

@@ -95,6 +95,32 @@ model LandingPage {
   @@index([status, publishedAt])
 }
 
+model SystemIntegration {
+  key        String   @id @db.VarChar(80)
+  ciphertext String   @db.Text
+  nonce      String   @db.VarChar(64)
+  authTag    String   @db.VarChar(64)
+  updatedById String? @db.Uuid
+  updatedAt  DateTime @updatedAt
+}
+
+model ServiceFormDefinition {
+  serviceType String   @id @db.VarChar(32)
+  title       String   @db.VarChar(200)
+  fields      Json
+  active      Boolean  @default(true)
+  updatedById String?  @db.Uuid
+  updatedAt   DateTime @updatedAt
+}
+
+model EmailTemplate {
+  key        String   @id @db.VarChar(80)
+  subject    String   @db.VarChar(300)
+  body       String   @db.Text
+  updatedById String? @db.Uuid
+  updatedAt  DateTime @updatedAt
+}
+
 model BackgroundJob {
   id          String    @id @default(uuid()) @db.Uuid
   dedupeKey   String?   @unique @db.VarChar(240)
@@ -217,6 +243,7 @@ model ServiceReport {
   serviceType String?            @db.VarChar(32)
   outcome     String             @db.VarChar(32)
   actionFlags String[]           @default([])
+  formData    Json               @default("{}")
   notes       String             @db.VarChar(2000)
   createdAt   DateTime           @default(now())
   updatedAt   DateTime           @updatedAt

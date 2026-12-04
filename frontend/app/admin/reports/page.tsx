@@ -2,7 +2,8 @@
 
 import { FormEvent, Fragment, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AdminServiceSession, AuthUser, createServiceReport, getMe, listAdminServiceSessions, ServiceType } from '../../lib/api';
+import ExcelJS from 'exceljs';
+import { AdminServiceSession, AdminSettings, AuthUser, createServiceReport, getAdminServiceForms, getMe, listAdminServiceSessions, ServiceType } from '../../lib/api';
 
 const staffRoles = ['SYSTEM_ADMIN', 'CENTRAL_OFFICER', 'PROVINCE_OFFICER', 'AMPHOE_OFFICER'];
 const flags = [
@@ -28,10 +29,12 @@ export default function ServiceReportsPage() {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [sessions, setSessions] = useState<AdminServiceSession[]>([]);
+  const [serviceForms, setServiceForms] = useState<AdminSettings['forms']>([]);
   const [from, setFrom] = useState(''); const [to, setTo] = useState('');
   const [serviceType, setServiceType] = useState<ServiceType | ''>('');
   const [active, setActive] = useState(''); const [outcome, setOutcome] = useState('SERVED');
   const [selectedFlags, setSelectedFlags] = useState<string[]>([]); const [notes, setNotes] = useState('');
+  const [formData, setFormData] = useState<Record<string, string | boolean>>({});
   const [error, setError] = useState(''); const [notice, setNotice] = useState(''); const [busy, setBusy] = useState(false);
 
   async function load(filters = { from, to, serviceType }) {
@@ -44,28 +47,34 @@ export default function ServiceReportsPage() {
     catch (cause) { setError(cause instanceof Error ? cause.message : 'โหลดรายงานไม่สำเร็จ'); }
     finally { setBusy(false); }
   }
-  useEffect(() => { getMe().then((me) => { setUser(me); if (me && staffRoles.includes(me.role)) void load({ from: '', to: '', serviceType: '' }); }); }, []);
+  useEffect(() => { getMe().then((me) => { setUser(me); if (me && staffRoles.includes(me.role)) { void load({ from: '', to: '', serviceType: '' }); void getAdminServiceForms().then(setServiceForms).catch(() => setServiceForms([])); } }); }, []);
 
   async function saveReport(event: FormEvent<HTMLFormElement>, sessionId: string) {
     event.preventDefault(); setBusy(true); setError(''); setNotice('');
     try {
-      await createServiceReport(sessionId, { outcome, actionFlags: selectedFlags, notes });
-      setNotice('บันทึกแบบฟอร์มรายงานแล้ว'); setActive(''); setSelectedFlags([]); setNotes('');
+      await createServiceReport(sessionId, { outcome, actionFlags: selectedFlags, notes, formData });
+      setNotice('บันทึกแบบฟอร์มรายงานแล้ว'); setActive(''); setSelectedFlags([]); setNotes(''); setFormData({});
       await load();
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'บันทึกรายงานไม่สำเร็จ'); }
     finally { setBusy(false); }
   }
 
   function exportCsv() {
-    const header = ['วันที่', 'อำเภอ', 'ผู้ใช้บริการ', 'โทรศัพท์', 'กิจการ', 'บริการ', 'จำนวนข้อความ', 'ผลบริการ', 'การดำเนินการ', 'หมายเหตุ'];
-    const rows = sessions.map((s) => [new Date(s.createdAt).toLocaleString('th-TH'), s.amphoeCode, s.displayName, s.phone || '', s.organization?.name || '', serviceNames[s.serviceType || ''] || '', s.messageCount, outcomeNames[s.reports[0]?.outcome || ''] || 'ยังไม่บันทึก', (s.reports[0]?.actionFlags || []).map((f) => flags.find(([key]) => key === f)?.[1] || f).join(', '), s.reports[0]?.notes || '']);
+    const header = ['วันที่', 'อำเภอ', 'ผู้ใช้บริการ', 'โทรศัพท์', 'กิจการ', 'บริการ', 'จำนวนข้อความ', 'ผลบริการ', 'การดำเนินการ', 'ข้อมูลแบบฟอร์ม', 'หมายเหตุ'];
+    const rows = sessions.map((s) => [new Date(s.createdAt).toLocaleString('th-TH'), s.amphoeCode, s.displayName, s.phone || '', s.organization?.name || '', serviceNames[s.serviceType || ''] || '', s.messageCount, outcomeNames[s.reports[0]?.outcome || ''] || 'ยังไม่บันทึก', (s.reports[0]?.actionFlags || []).map((f) => flags.find(([key]) => key === f)?.[1] || f).join(', '), JSON.stringify(s.reports[0]?.formData || {}), s.reports[0]?.notes || '']);
     downloadBlob('otop-service-history.csv', `\uFEFF${[header, ...rows].map((r) => r.map(csvQuote).join(',')).join('\r\n')}`, 'text/csv;charset=utf-8');
   }
-  function exportExcel() {
-    const head = '<tr><th>วันที่</th><th>อำเภอ</th><th>ผู้ใช้บริการ</th><th>โทรศัพท์</th><th>กิจการ</th><th>บริการ</th><th>ข้อความ</th><th>ผลบริการ</th><th>การดำเนินการ</th><th>หมายเหตุ</th></tr>';
-    const esc = (value: unknown) => safeCell(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    const body = sessions.map((s) => `<tr><td>${esc(new Date(s.createdAt).toLocaleString('th-TH'))}</td><td>${esc(s.amphoeCode)}</td><td>${esc(s.displayName)}</td><td>${esc(s.phone)}</td><td>${esc(s.organization?.name)}</td><td>${esc(serviceNames[s.serviceType || ''])}</td><td>${s.messageCount}</td><td>${esc(outcomeNames[s.reports[0]?.outcome || ''] || 'ยังไม่บันทึก')}</td><td>${esc((s.reports[0]?.actionFlags || []).join(', '))}</td><td>${esc(s.reports[0]?.notes)}</td></tr>`).join('');
-    downloadBlob('otop-service-history.xls', `<!doctype html><html><head><meta charset="utf-8"></head><body><table>${head}${body}</table></body></html>`, 'application/vnd.ms-excel;charset=utf-8');
+  async function exportExcel() {
+    const workbook = new ExcelJS.Workbook(); const sheet = workbook.addWorksheet('ประวัติบริการ');
+    sheet.addRow(['วันที่', 'อำเภอ', 'ผู้ใช้บริการ', 'โทรศัพท์', 'กิจการ', 'บริการ', 'จำนวนข้อความ', 'ผลบริการ', 'การดำเนินการ', 'ข้อมูลแบบฟอร์ม', 'หมายเหตุ']);
+    sessions.forEach((s) => sheet.addRow([
+      new Date(s.createdAt).toLocaleString('th-TH'), s.amphoeCode, safeCell(s.displayName), safeCell(s.phone), safeCell(s.organization?.name),
+      serviceNames[s.serviceType || ''] || '', s.messageCount, outcomeNames[s.reports[0]?.outcome || ''] || 'ยังไม่บันทึก',
+      safeCell((s.reports[0]?.actionFlags || []).join(', ')), JSON.stringify(s.reports[0]?.formData || {}), safeCell(s.reports[0]?.notes),
+    ]));
+    sheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } }; sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF17325C' } };
+    sheet.columns.forEach((column) => { column.width = Math.min(36, Math.max(14, ...column.values!.map((value) => String(value ?? '').length + 2))); });
+    const buffer = await workbook.xlsx.writeBuffer(); downloadBlob('otop-service-history.xlsx', buffer, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   }
 
   if (!user) return <main className="portal-shell"><section className="panel"><h1>เข้าสู่ระบบเพื่อดูรายงาน</h1><a className="button primary" href="/login">เข้าสู่ระบบ →</a></section></main>;
@@ -82,8 +91,10 @@ export default function ServiceReportsPage() {
     {error && <p className="form-error" role="alert">{error}</p>}{notice && <p className="form-success" role="status">{notice}</p>}
     <section className="panel"><h2>รายการผู้เข้าใช้บริการ ({sessions.length}{sessions.length === 500 ? '+' : ''})</h2>
       {sessions.length === 0 ? <p className="muted">ไม่พบประวัติในตัวกรองนี้</p> : <div className="import-table-wrap"><table className="import-table"><thead><tr><th>วันเวลา</th><th>อำเภอ</th><th>ผู้ติดต่อ / กิจการ</th><th>บริการ</th><th>ข้อความ</th><th>ผลล่าสุด</th><th className="no-print">แบบฟอร์ม</th></tr></thead><tbody>
-        {sessions.map((session) => { const report = session.reports[0]; return <Fragment key={session.id}><tr><td>{new Date(session.createdAt).toLocaleString('th-TH')}</td><td>{session.amphoeCode}</td><td><strong>{session.displayName}</strong>{session.organization && <small>{session.organization.name}</small>}{session.phone && <small>{session.phone}</small>}</td><td>{serviceNames[session.serviceType || ''] || 'ทั่วไป'}</td><td>{session.messageCount}</td><td>{report ? `${outcomeNames[report.outcome] || report.outcome} · ${report.actor.displayName}` : 'ยังไม่บันทึก'}</td><td className="no-print"><button className="mini-btn" onClick={() => { setActive(active === session.id ? '' : session.id); setSelectedFlags(report?.actionFlags || []); setNotes(report?.notes || ''); setOutcome(report?.outcome || 'SERVED'); }}>บันทึกผล</button></td></tr>
-          {active === session.id && <tr key={`${session.id}-form`} className="report-detail-row"><td colSpan={7}><form className="stack-form report-form" onSubmit={(event) => saveReport(event, session.id)}><label>ผลบริการ<select value={outcome} onChange={(e) => setOutcome(e.target.value)}><option value="SERVED">ให้บริการแล้ว</option><option value="FOLLOW_UP">นัดติดตาม</option><option value="REFERRED">ส่งต่อหน่วยงาน</option><option value="PENDING">รอดำเนินการ</option></select></label><fieldset><legend>รายการดำเนินการ</legend>{flags.map(([key, label]) => <label key={key} className="report-check"><input type="checkbox" checked={selectedFlags.includes(key)} onChange={(event) => setSelectedFlags((old) => event.target.checked ? [...old, key] : old.filter((item) => item !== key))} />{label}</label>)}</fieldset><label>บันทึกสรุป<textarea required minLength={3} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} /></label><button className="button primary" disabled={busy || !selectedFlags.length}>บันทึกแบบฟอร์ม</button></form></td></tr>}
+        {sessions.map((session) => { const report = session.reports[0]; const form = serviceForms.find((item) => item.serviceType === session.serviceType); return <Fragment key={session.id}><tr><td>{new Date(session.createdAt).toLocaleString('th-TH')}</td><td>{session.amphoeCode}</td><td><strong>{session.displayName}</strong>{session.organization && <small>{session.organization.name}</small>}{session.phone && <small>{session.phone}</small>}</td><td>{serviceNames[session.serviceType || ''] || 'ทั่วไป'}</td><td>{session.messageCount}</td><td>{report ? `${outcomeNames[report.outcome] || report.outcome} · ${report.actor.displayName}` : 'ยังไม่บันทึก'}</td><td className="no-print"><button className="mini-btn" onClick={() => { setActive(active === session.id ? '' : session.id); setSelectedFlags(report?.actionFlags || []); setNotes(report?.notes || ''); setOutcome(report?.outcome || 'SERVED'); setFormData(report?.formData || {}); }}>บันทึกผล</button></td></tr>
+          {active === session.id && <tr key={`${session.id}-form`} className="report-detail-row"><td colSpan={7}><form className="stack-form report-form" onSubmit={(event) => saveReport(event, session.id)}><label>ผลบริการ<select value={outcome} onChange={(e) => setOutcome(e.target.value)}><option value="SERVED">ให้บริการแล้ว</option><option value="FOLLOW_UP">นัดติดตาม</option><option value="REFERRED">ส่งต่อหน่วยงาน</option><option value="PENDING">รอดำเนินการ</option></select></label>
+            <h3>{form?.title || 'รายการดำเนินการ'}</h3>{form?.fields?.length ? form.fields.map((field) => <label key={field.key}>{field.label}{field.type === 'checkbox' ? <input type="checkbox" checked={Boolean(formData[field.key])} onChange={(event) => { setFormData((old) => ({ ...old, [field.key]: event.target.checked })); setSelectedFlags((old) => event.target.checked ? [...new Set([...old, field.key])] : old.filter((item) => item !== field.key)); }} /> : field.type === 'textarea' ? <textarea required={field.required} value={String(formData[field.key] || '')} onChange={(event) => setFormData((old) => ({ ...old, [field.key]: event.target.value }))} /> : <input required={field.required} value={String(formData[field.key] || '')} onChange={(event) => setFormData((old) => ({ ...old, [field.key]: event.target.value }))} />}</label>) : <fieldset><legend>รายการดำเนินการ</legend>{flags.map(([key, label]) => <label key={key} className="report-check"><input type="checkbox" checked={selectedFlags.includes(key)} onChange={(event) => setSelectedFlags((old) => event.target.checked ? [...old, key] : old.filter((item) => item !== key))} />{label}</label>)}</fieldset>}
+            <label>บันทึกสรุป<textarea required minLength={3} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} /></label><button className="button primary" disabled={busy}>บันทึกแบบฟอร์ม</button></form></td></tr>}
         </Fragment>; })}
       </tbody></table></div>}
     </section>

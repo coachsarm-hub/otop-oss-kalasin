@@ -35,7 +35,8 @@ const startSchema = z.discriminatedUnion('identityType', [
 const messageSchema = z.object({ content: z.string().trim().min(2).max(500) });
 const reportSchema = z.object({
   outcome: z.enum(['SERVED', 'FOLLOW_UP', 'REFERRED', 'PENDING']),
-  actionFlags: z.array(z.enum(['ADVICE', 'PRODUCT_REVIEW', 'STANDARD_REVIEW', 'FUNDING_GUIDANCE', 'MARKET_GUIDANCE', 'DOCUMENT_CHECK', 'REFERRED_TO_AGENCY', 'FOLLOW_UP'])) .min(1).max(8),
+  actionFlags: z.array(z.string().trim().min(1).max(60)).max(40).default([]),
+  formData: z.record(z.union([z.string().max(2000), z.boolean()])).default({}),
   notes: z.string().trim().min(3).max(2000),
 });
 const adminSessionQuerySchema = z.object({

@@ -50,6 +50,39 @@ const invitationSchema = z.object({
 }).superRefine((value, context) => {
   if (!value.resetExisting && (!value.displayName || !value.role)) context.addIssue({ code: 'custom', message: 'กรุณาระบุชื่อและบทบาทสำหรับบัญชีใหม่' });
 });
+const bulkInvitationSchema = z.object({
+  invitations: z.array(z.object({ email: z.string().trim().email().max(254), displayName: z.string().trim().min(2).max(160), amphoeCode: z.string().trim().max(10) })).min(1).max(100),
+}).superRefine((value, context) => {
+  const emails = value.invitations.map((item) => item.email.toLowerCase());
+  if (new Set(emails).size !== emails.length) context.addIssue({ code: 'custom', message: 'พบอีเมลซ้ำในรายการนำเข้า' });
+  const areas = value.invitations.map((item) => item.amphoeCode);
+  if (areas.some((area) => !area)) context.addIssue({ code: 'custom', message: 'เจ้าหน้าที่ทุกคนต้องมีอำเภอ' });
+});
+
+usersRouter.post('/invitations/bulk', requireRoles('SYSTEM_ADMIN'), validateBody(bulkInvitationSchema), async (req, res, next) => {
+  try {
+    const inputs = req.validatedBody.invitations.map((item) => ({ ...item, email: item.email.toLowerCase() }));
+    const areaCodes = [...new Set(inputs.map((item) => item.amphoeCode))];
+    const areas = await prisma.amphoe.findMany({ where: { code: { in: areaCodes }, active: true }, select: { code: true } });
+    if (areas.length !== areaCodes.length) return res.status(422).json({ error: { code: 'INVALID_AMPHOE', message: 'มีอำเภอที่ไม่ถูกต้องหรือปิดใช้งาน' } });
+    const existing = await prisma.user.findMany({ where: { email: { in: inputs.map((item) => item.email) } }, select: { email: true } });
+    if (existing.length) return res.status(409).json({ error: { code: 'EMAIL_EXISTS', message: `มีอีเมลในระบบแล้ว: ${existing.map((item) => item.email).join(', ')}` } });
+    const records = inputs.map((item) => {
+      const token = crypto.randomBytes(32).toString('base64url');
+      return { ...item, token, tokenHash: crypto.createHash('sha256').update(token).digest('hex'), expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) };
+    });
+    await prisma.$transaction(async (tx) => {
+      const created = [];
+      for (const item of records) {
+        await tx.userInvitation.updateMany({ where: { email: item.email, usedAt: null }, data: { usedAt: new Date() } });
+        const invite = await tx.userInvitation.create({ data: { email: item.email, displayName: item.displayName, role: 'AMPHOE_OFFICER', amphoeCode: item.amphoeCode, tokenHash: item.tokenHash, expiresAt: item.expiresAt, createdById: req.user.id } });
+        created.push(invite);
+      }
+      await recordAudit(tx, { actorId: req.user.id, action: 'USER_INVITATIONS_BULK_CREATED', resourceType: 'UserInvitation', after: { count: created.length, role: 'AMPHOE_OFFICER', amphoeCodes: areaCodes } });
+    });
+    return res.status(201).json({ data: records.map(({ token, tokenHash, ...item }) => ({ ...item, activationToken: token })) });
+  } catch (error) { return next(error); }
+});
 
 usersRouter.post('/invitations', requireRoles('SYSTEM_ADMIN'), validateBody(invitationSchema), async (req, res, next) => {
   try {

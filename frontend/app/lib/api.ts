@@ -73,6 +73,32 @@ export interface AuthUser {
   organizationIds?: string[];
 }
 
+export interface AdminSettings {
+  integrations: Record<string, { configured: boolean; updatedAt: string | null }>;
+  templates: Array<{ key: string; subject: string; body: string }>;
+  forms: Array<{ serviceType: ServiceType; title: string; fields: Array<{ key: string; label: string; type: 'text' | 'textarea' | 'checkbox'; required: boolean }>; active: boolean }>;
+}
+
+export async function getAdminSettings(): Promise<AdminSettings> {
+  const json = await apiRequest<{ data: AdminSettings }>('/admin/settings'); return json.data;
+}
+
+export async function getAdminServiceForms(): Promise<AdminSettings['forms']> {
+  const json = await apiRequest<{ data: AdminSettings['forms'] }>('/admin/service-forms'); return json.data;
+}
+
+export async function saveAdminSettings(payload: {
+  integrations?: { openAiApiKey?: string; openAiModel?: string; resendApiKey?: string; emailFrom?: string };
+  templates?: AdminSettings['templates'];
+  forms?: AdminSettings['forms'];
+}): Promise<void> {
+  await apiRequest('/admin/settings', { method: 'PUT', body: JSON.stringify(payload) });
+}
+
+export async function listLandingDrafts(): Promise<Array<{ id: string; slug: string; title: string; status: string; content: Record<string, unknown> }>> {
+  const json = await apiRequest<{ data: Array<{ id: string; slug: string; title: string; status: string; content: Record<string, unknown> }> }>('/landing/drafts'); return json.data;
+}
+
 export interface OrganizationItem {
   id: string;
   name: string;
@@ -277,6 +303,10 @@ export async function createUserInvitation(payload: { email: string; displayName
   return json.data;
 }
 
+export async function createBulkOfficerInvitations(invitations: Array<{ email: string; displayName: string; amphoeCode: string }>): Promise<Array<{ email: string; displayName: string; amphoeCode: string; activationToken: string; expiresAt: string }>> {
+  const json = await apiRequest<{ data: Array<{ email: string; displayName: string; amphoeCode: string; activationToken: string; expiresAt: string }> }>('/users/invitations/bulk', { method: 'POST', body: JSON.stringify({ invitations }) }); return json.data;
+}
+
 export async function listUserInvitations(): Promise<UserInvitationSummary[]> {
   const json = await apiRequest<{ data: UserInvitationSummary[] }>('/users/invitations');
   return json.data || [];
@@ -296,7 +326,7 @@ export async function listAdminServiceSessions(filters: { from?: string; to?: st
   return json.data || [];
 }
 
-export async function createServiceReport(sessionId: string, payload: { outcome: string; actionFlags: string[]; notes: string }): Promise<void> {
+export async function createServiceReport(sessionId: string, payload: { outcome: string; actionFlags: string[]; notes: string; formData?: Record<string, string | boolean> }): Promise<void> {
   await apiRequest(`/service-chat/admin/sessions/${sessionId}/reports`, { method: 'POST', body: JSON.stringify(payload) });
 }
 
@@ -480,7 +510,7 @@ export interface AdminServiceSession {
   organization?: { name: string } | null;
   createdAt: string;
   messageCount: number;
-  reports: Array<{ id: string; outcome: string; actionFlags: string[]; notes: string; createdAt: string; actor: { displayName: string } }>;
+  reports: Array<{ id: string; outcome: string; actionFlags: string[]; formData: Record<string, string | boolean>; notes: string; createdAt: string; actor: { displayName: string } }>;
 }
 
 export async function startServiceChat(payload:

@@ -111,15 +111,34 @@ export default function OrganizationImportPage() {
         }).join('\n');
       } else throw new Error('รองรับไฟล์ .xlsx หรือ .csv UTF-8');
       const parsedRows = makeRows(csvText, areas);
-      if (parsedRows.length > 1000) throw new Error('นำเข้าได้ไม่เกิน 1,000 รายการต่อรอบ');
+      if (parsedRows.length > 10000) throw new Error('นำเข้าได้ไม่เกิน 10,000 รายการต่อไฟล์');
       if (parsedRows.length === 0) throw new Error('ไม่พบแถวข้อมูลในไฟล์');
       setRows(parsedRows);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'อ่านไฟล์ไม่ได้'); }
   }
 
+  function chunkRows<T>(items: T[], size = 1000): T[][] {
+    const batches: T[][] = [];
+    for (let i = 0; i < items.length; i += size) batches.push(items.slice(i, i + size));
+    return batches;
+  }
+
   async function handlePreview() {
     setBusy(true); setError(''); setNotice('');
-    try { setPreview(await previewOrganizationImport(filename, rows)); }
+    try {
+      const batches = chunkRows(rows, 1000);
+      const mergedRows: OrganizationImportPreview['rows'] = [];
+      const counts: Record<string, number> = {};
+      let canApply = true;
+      for (let i = 0; i < batches.length; i += 1) {
+        const offset = i * 1000;
+        const part = await previewOrganizationImport(filename, batches[i]);
+        if (!part.canApply) canApply = false;
+        for (const [key, value] of Object.entries(part.counts)) counts[key] = (counts[key] || 0) + value;
+        for (const row of part.rows) mergedRows.push({ ...row, rowNumber: row.rowNumber + offset });
+      }
+      setPreview({ sourceName: filename, rows: mergedRows, counts, canApply });
+    }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'ตรวจข้อมูลไม่สำเร็จ'); }
     finally { setBusy(false); }
   }
@@ -128,8 +147,16 @@ export default function OrganizationImportPage() {
     if (!preview?.canApply) return;
     setBusy(true); setError(''); setNotice('');
     try {
-      const result = await applyOrganizationImport(filename, rows);
-      setNotice(`นำเข้าสำเร็จ: เพิ่ม ${result.createdCount} รายการ · ปรับปรุง ${result.updatedCount} รายการ`);
+      const batches = chunkRows(rows, 1000);
+      let createdCount = 0;
+      let updatedCount = 0;
+      for (let i = 0; i < batches.length; i += 1) {
+        const batchName = batches.length > 1 ? `${filename} (ชุดที่ ${i + 1}/${batches.length})` : filename;
+        const result = await applyOrganizationImport(batchName, batches[i]);
+        createdCount += result.createdCount;
+        updatedCount += result.updatedCount;
+      }
+      setNotice(`นำเข้าสำเร็จ: เพิ่ม ${createdCount} รายการ · ปรับปรุง ${updatedCount} รายการ`);
       setRows([]); setPreview(null); setFilename('');
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'บันทึกข้อมูลไม่สำเร็จ'); }
     finally { setBusy(false); }

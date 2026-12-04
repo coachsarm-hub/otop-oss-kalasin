@@ -24,20 +24,22 @@ export default function ImportOfficerInvitationsPage() {
       if (!file.name.toLowerCase().endsWith('.xlsx')) throw new Error('รองรับไฟล์ .xlsx เท่านั้น');
       const workbook = new ExcelJS.Workbook(); await workbook.xlsx.load(await file.arrayBuffer());
       const sheet = workbook.worksheets[0]; if (!sheet) throw new Error('ไม่พบแผ่นงาน');
-      const first = String(sheet.getRow(1).getCell(2).text || '').toLowerCase();
-      const start = first.includes('อำเภอ') || first.includes('district') ? 2 : 1;
       const areaLookup = new Map(areas.flatMap((area) => [[normalize(area.nameTh), area.code], [normalize(area.code), area.code]]));
       const imported: OfficerRow[] = [];
-      for (let rowNo = start; rowNo <= sheet.rowCount && imported.length < 100; rowNo += 1) {
+      for (let rowNo = 1; rowNo <= sheet.rowCount && imported.length < 100; rowNo += 1) {
         const row = sheet.getRow(rowNo);
         // Deliberately read only columns B (district) and C (username); the password column is never accessed.
         const area = String(row.getCell(2).text || '').trim(); const name = String(row.getCell(3).text || '').trim();
         if (!area && !name) continue;
+        if (area === name) continue;
+        const lowerArea = area.toLowerCase();
+        const lowerName = name.toLowerCase();
+        if (lowerArea === 'อำเภอ' || lowerArea === 'district' || lowerName.includes('ชื่อผู้ใช้') || lowerName.includes('username')) continue;
         imported.push({ row: rowNo, area, name, amphoeCode: areaLookup.get(normalize(area)) || '', email: '' });
       }
       if (!imported.length) throw new Error('ไม่พบรายชื่อเจ้าหน้าที่ในคอลัมน์อำเภอและชื่อผู้ใช้');
       setRows(imported);
-      if (sheet.rowCount - start + 1 > 100) setNotice('อ่านได้สูงสุด 100 รายชื่อ กรุณาแยกไฟล์เป็นหลายรอบ');
+      if (sheet.rowCount > 100) setNotice('อ่านได้สูงสุด 100 รายชื่อ กรุณาแยกไฟล์เป็นหลายรอบ');
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'อ่านไฟล์ไม่สำเร็จ'); }
   }
 

@@ -199,6 +199,7 @@ model Organization {
   @@index([amphoeCode, active])
   @@index([name])
   @@index([otopRegistrationRef])
+  @@index([createdAt, id])
 }
 
 model ServiceChatSession {
@@ -285,6 +286,7 @@ model ServiceRequest {
   @@index([status, createdAt])
   @@index([serviceType, status])
   @@index([organizationId, createdAt])
+  @@index([createdAt])
 }
 
 model Assignment {
@@ -349,6 +351,7 @@ model OhkShopLink {
   createdAt         DateTime     @default(now())
 
   @@index([organizationId, published, featured, sortOrder])
+  @@index([published, featured, sortOrder, createdAt])
   @@index([organizationId, createdAt])
 }
 

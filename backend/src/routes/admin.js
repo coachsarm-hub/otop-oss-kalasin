@@ -6,6 +6,7 @@ const { recordAudit } = require('../lib/audit');
 const { authenticate, requireRoles } = require('../middleware/auth');
 const { validateBody } = require('../middleware/validate');
 const { encrypt } = require('../lib/secret-store');
+const { runRetentionCleanup } = require('../lib/retention');
 
 const adminRouter = Router();
 
@@ -256,6 +257,20 @@ adminRouter.post('/rag/documents/:documentId/reject', authenticate, requireRoles
       return row;
     });
     return res.json({ data: rejected });
+  } catch (error) { return next(error); }
+});
+
+adminRouter.post('/maintenance/retention', authenticate, requireRoles('SYSTEM_ADMIN'), async (req, res, next) => {
+  try {
+    const days = Math.min(365, Math.max(7, Number(req.body?.retentionDays || process.env.PDPA_RETENTION_DAYS || 30)));
+    const result = await runRetentionCleanup({ retentionDays: days });
+    await recordAudit(prisma, {
+      actorId: req.user.id,
+      action: 'PDPA_RETENTION_CLEANUP',
+      resourceType: 'SystemMaintenance',
+      after: result,
+    });
+    return res.json({ data: result });
   } catch (error) { return next(error); }
 });
 

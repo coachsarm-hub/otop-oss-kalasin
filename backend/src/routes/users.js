@@ -4,6 +4,8 @@ const crypto = require('crypto');
 const { prisma } = require('../lib/prisma');
 const { hashPassword } = require('../lib/password');
 const { recordAudit } = require('../lib/audit');
+const { enqueuePersistent } = require('../lib/queue');
+const { resolveAppOrigin } = require('../lib/mailer');
 const { authenticate, requireRoles } = require('../middleware/auth');
 const { validateBody, validateQuery } = require('../middleware/validate');
 
@@ -73,9 +75,26 @@ usersRouter.post('/invitations/bulk', requireRoles('SYSTEM_ADMIN'), validateBody
     });
     await prisma.$transaction(async (tx) => {
       const created = [];
+      const appOrigin = resolveAppOrigin();
       for (const item of records) {
         await tx.userInvitation.updateMany({ where: { email: item.email, usedAt: null }, data: { usedAt: new Date() } });
         const invite = await tx.userInvitation.create({ data: { email: item.email, displayName: item.displayName, role: 'AMPHOE_OFFICER', amphoeCode: item.amphoeCode, tokenHash: item.tokenHash, expiresAt: item.expiresAt, createdById: req.user.id } });
+        await enqueuePersistent({
+          dedupeKey: `user-invite:${invite.id}`,
+          channel: 'EMAIL',
+          subject: 'คำเชิญเปิดใช้งานบัญชีเจ้าหน้าที่ OTOP OSS จังหวัดกาฬสินธุ์',
+          payload: {
+            to: item.email,
+            templateKey: 'staff_invitation',
+            fallbackBody: 'เรียน {{displayName}}\n\nกรุณาตั้งรหัสผ่านเพื่อเปิดใช้งานบัญชีเจ้าหน้าที่ OTOP OSS ผ่านลิงก์ด้านล่าง (หมดอายุภายใน 24 ชั่วโมง):\n{{inviteUrl}}',
+            variables: {
+              displayName: item.displayName,
+              role: 'AMPHOE_OFFICER',
+              amphoeCode: item.amphoeCode,
+              inviteUrl: `${appOrigin}/invite/${item.token}`,
+            },
+          },
+        }, tx);
         created.push(invite);
       }
       await recordAudit(tx, { actorId: req.user.id, action: 'USER_INVITATIONS_BULK_CREATED', resourceType: 'UserInvitation', after: { count: created.length, role: 'AMPHOE_OFFICER', amphoeCodes: areaCodes } });
@@ -114,6 +133,25 @@ usersRouter.post('/invitations', requireRoles('SYSTEM_ADMIN'), validateBody(invi
         email: normalizedEmail, displayName, role, amphoeCode: amphoeCode || null,
         isPasswordReset: resetExisting, tokenHash, expiresAt, createdById: req.user.id,
       } });
+      const appOrigin = resolveAppOrigin();
+      await enqueuePersistent({
+        dedupeKey: `user-invite:${created.id}`,
+        channel: 'EMAIL',
+        subject: resetExisting ? 'ลิงก์ตั้งรหัสผ่านใหม่ OTOP OSS จังหวัดกาฬสินธุ์' : 'คำเชิญเปิดใช้งานบัญชี OTOP OSS จังหวัดกาฬสินธุ์',
+        payload: {
+          to: normalizedEmail,
+          templateKey: resetExisting ? 'password_reset' : 'staff_invitation',
+          fallbackBody: resetExisting
+            ? 'เรียน {{displayName}}\n\nระบบได้รับคำขอตั้งรหัสผ่านใหม่ กรุณาดำเนินการผ่านลิงก์ด้านล่าง (หมดอายุภายใน 24 ชั่วโมง):\n{{inviteUrl}}'
+            : 'เรียน {{displayName}}\n\nกรุณาตั้งรหัสผ่านเพื่อเปิดใช้งานบัญชี OTOP OSS ผ่านลิงก์ด้านล่าง (หมดอายุภายใน 24 ชั่วโมง):\n{{inviteUrl}}',
+          variables: {
+            displayName,
+            role,
+            amphoeCode: amphoeCode || '',
+            inviteUrl: `${appOrigin}/invite/${token}`,
+          },
+        },
+      }, tx);
       await recordAudit(tx, {
         actorId: req.user.id, action: 'USER_INVITATION_CREATED', resourceType: 'UserInvitation', resourceId: created.id,
         after: { role, amphoeCode: amphoeCode || null },

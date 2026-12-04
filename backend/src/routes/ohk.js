@@ -56,6 +56,7 @@ ohkRouter.get('/status', (_req, res) => res.json(createOhkAdapter().status()));
 
 // Public landing-page feed: only products explicitly published by area admins.
 ohkRouter.get('/featured', async (_req, res, next) => {
+  res.set('Cache-Control', 'public, max-age=60');
   try {
     const products = await prisma.ohkShopLink.findMany({
       where: { published: true, featured: true, organization: { active: true } },

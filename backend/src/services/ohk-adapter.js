@@ -149,6 +149,36 @@ function createOhkAdapter(options = {}) {
     }
   }
 
+  async function syncProductLink({ externalProductId, url } = {}) {
+    if (!ready) {
+      throw new Error('OHK_CONTRACT_NOT_READY');
+    }
+    const syncPath = options.productSyncPath ?? process.env.OHK_PRODUCT_SYNC_PATH ?? '/api/v1/products/sync';
+    const headers = {
+      'X-OHK-Client-Id': clientId,
+      Authorization: `Bearer ${clientSecret}`,
+    };
+    const res = externalProductId
+      ? await requestWithRetry(`${syncPath.replace(/\/$/, '')}/${encodeURIComponent(externalProductId)}`, { method: 'GET', headers })
+      : await requestWithRetry(syncPath, { method: 'POST', headers, body: JSON.stringify({ url }) });
+    if (!res.ok) {
+      const error = new Error(`OHK_SYNC_FAILED_${res.status}`);
+      error.status = res.status;
+      throw error;
+    }
+    const json = await res.json();
+    const item = json?.data || json || {};
+    const resolvedUrl = item.url && isAllowedOhkUrl(item.url).valid ? item.url : url;
+    return {
+      externalProductId: item.id || item.externalProductId || externalProductId || null,
+      productName: item.name || item.productName || item.title || null,
+      url: resolvedUrl,
+      description: item.description ? String(item.description).slice(0, 500) : null,
+      imageUrl: item.imageUrl && isAllowedOhkUrl(item.imageUrl).valid ? item.imageUrl : null,
+      syncStatus: 'SYNCED',
+    };
+  }
+
   return {
     status: () => ({
       configured: credentialsPresent,
@@ -164,6 +194,7 @@ function createOhkAdapter(options = {}) {
     }),
     requestWithRetry,
     searchCatalog,
+    syncProductLink,
   };
 }
 

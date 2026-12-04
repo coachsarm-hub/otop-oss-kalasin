@@ -154,6 +154,17 @@ serviceRequestsRouter.post(
           subject: `รับคำขอใหม่: ${request.subject}`,
           payload: { serviceRequestId: request.id, serviceType: request.serviceType },
         }, tx);
+        await enqueuePersistent({
+          dedupeKey: `sr-created-email:${request.id}`,
+          channel: 'EMAIL',
+          recipientId: req.user.id,
+          subject: `รับคำขอใหม่: ${request.subject}`,
+          payload: {
+            templateKey: 'service_request_created',
+            fallbackBody: 'ระบบได้รับคำขอบริการ "{{subject}}" (ประเภท {{serviceType}}) เรียบร้อยแล้ว เจ้าหน้าที่จะดำเนินการตรวจสอบและติดตามผลต่อไป',
+            variables: { serviceRequestId: request.id, subject: request.subject, serviceType: request.serviceType, status: request.status },
+          },
+        }, tx);
         return request;
       });
 
@@ -278,6 +289,19 @@ serviceRequestsRouter.patch('/:requestId', idempotency, validateBody(patchReques
           subject: `อัปเดตสถานะคำขอเป็น ${record.status}`,
           payload: { serviceRequestId: existing.id, fromStatus: existing.status, toStatus: record.status },
         }, tx);
+        if (existing.createdById) {
+          await enqueuePersistent({
+            dedupeKey: `sr-status-email:${event.id}`,
+            channel: 'EMAIL',
+            recipientId: existing.createdById,
+            subject: `อัปเดตสถานะคำขอ "${existing.subject}" เป็น ${record.status}`,
+            payload: {
+              templateKey: 'service_request_status_updated',
+              fallbackBody: 'คำขอบริการ "{{subject}}" เปลี่ยนสถานะจาก {{fromStatus}} เป็น {{toStatus}}',
+              variables: { serviceRequestId: existing.id, subject: existing.subject, fromStatus: existing.status, toStatus: record.status, note: note || '' },
+            },
+          }, tx);
+        }
       }
       return record;
     });
@@ -366,6 +390,17 @@ serviceRequestsRouter.post(
           recipientId: assigneeId,
           subject: `มอบหมายงานคำขอ: ${existing.subject}`,
           payload: { serviceRequestId: existing.id, assigneeId },
+        }, tx);
+        await enqueuePersistent({
+          dedupeKey: `sr-assigned-email:${createdAssignment.id}`,
+          channel: 'EMAIL',
+          recipientId: assigneeId,
+          subject: `มอบหมายงานคำขอ: ${existing.subject}`,
+          payload: {
+            templateKey: 'service_request_assigned',
+            fallbackBody: 'คุณได้รับมอบหมายให้ดูแลคำขอบริการ "{{subject}}" กรุณาเข้าสู่ระบบเพื่อตรวจสอบรายละเอียด',
+            variables: { serviceRequestId: existing.id, subject: existing.subject, assigneeId },
+          },
         }, tx);
         return createdAssignment;
       });

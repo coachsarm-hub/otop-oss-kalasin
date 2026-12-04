@@ -13,6 +13,7 @@ const authRouter = Router();
 const ACCESS_TTL_SECONDS = 15 * 60;
 const REFRESH_TTL_SECONDS = 7 * 24 * 60 * 60;
 const inviteAcceptLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
+const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false });
 
 const loginSchema = z.object({
   email: z.string().trim().email(),
@@ -73,7 +74,7 @@ authRouter.post('/accept-invite', inviteAcceptLimiter, validateBody(acceptInvite
   } catch (error) { return next(error); }
 });
 
-authRouter.post('/login', validateBody(loginSchema), async (req, res, next) => {
+authRouter.post('/login', loginLimiter, validateBody(loginSchema), async (req, res, next) => {
   try {
     const secret = process.env.JWT_SECRET;
     if (!secret) {
@@ -152,6 +153,29 @@ authRouter.post('/logout', (_req, res) => {
 
 authRouter.get('/me', authenticate, (req, res) => {
   return res.json({ data: req.user });
+});
+
+authRouter.get('/my-data', authenticate, async (req, res, next) => {
+  try {
+    const [profile, organizations, serviceRequests] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: req.user.id },
+        select: { id: true, email: true, displayName: true, role: true, amphoeCode: true, active: true, createdAt: true },
+      }),
+      prisma.organizationUser.findMany({
+        where: { userId: req.user.id },
+        select: { roleInOrg: true, organization: { select: { id: true, name: true, amphoeCode: true, otopRegistrationRef: true } } },
+      }),
+      prisma.serviceRequest.findMany({
+        where: { createdById: req.user.id },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+        select: { id: true, serviceType: true, subject: true, status: true, createdAt: true, updatedAt: true },
+      }),
+    ]);
+    await recordAudit(prisma, { actorId: req.user.id, action: 'PDPA_MY_DATA_EXPORTED', resourceType: 'User', resourceId: req.user.id });
+    return res.json({ data: { exportedAt: new Date().toISOString(), profile, organizations, serviceRequests } });
+  } catch (error) { return next(error); }
 });
 
 module.exports = { authRouter };

@@ -5,6 +5,7 @@ const { kalasinAmphoes } = require('../services/areas');
 const areasRouter = Router();
 
 areasRouter.get('/', async (_req, res) => {
+  res.set('Cache-Control', 'public, max-age=300');
   try {
     const rows = await prisma.amphoe.findMany({
       where: { active: true },

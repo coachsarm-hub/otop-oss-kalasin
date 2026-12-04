@@ -20,6 +20,7 @@ const { serviceChatRouter } = require('./routes/service-chat');
 const { importsRouter } = require('./routes/imports');
 
 const app = express();
+app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(helmet());
 app.use(createCorsMiddleware());
@@ -77,6 +78,10 @@ app.use((error, _req, res, _next) => {
 });
 
 if (require.main === module) {
+  if (process.env.NODE_ENV === 'production' && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) {
+    console.error('Fatal: JWT_SECRET must be at least 32 characters in production.');
+    process.exit(1);
+  }
   const port = Number(process.env.PORT || 4100);
   app.listen(port, () => console.log(`OTOP OSS API listening on ${port}`));
 }

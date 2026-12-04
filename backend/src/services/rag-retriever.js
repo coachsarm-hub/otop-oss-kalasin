@@ -32,6 +32,59 @@ const SYSTEM_REFERENCE_DOCS = [
 ];
 
 const STAFF_ROLES = new Set(['AMPHOE_OFFICER', 'PROVINCE_OFFICER', 'CENTRAL_OFFICER', 'SYSTEM_ADMIN', 'CONTENT_EDITOR']);
+const THAI_STOP_WORDS = new Set([
+  'ที่', 'ของ', 'ใน', 'และ', 'หรือ', 'เป็น', 'มี', 'ได้', 'จะ', 'ให้', 'ต้อง', 'อะไร',
+  'บ้าง', 'ไหม', 'ครับ', 'ค่ะ', 'คะ', 'นะ', 'คือ', 'การ', 'ความ', 'กับ', 'จาก', 'ไป',
+  'มา', 'อยู่', 'แล้ว', 'ยัง', 'ไม่', 'ว่า', 'เรื่อง', 'แบบ', 'ช่วย', 'สอบถาม', 'อยาก',
+]);
+
+const wordSegmenter = typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+  ? new Intl.Segmenter('th', { granularity: 'word' })
+  : null;
+
+function extractSearchTerms(query, maxTerms = 10) {
+  const normalized = String(query || '').trim().toLocaleLowerCase('th-TH');
+  if (!normalized) return [];
+
+  const tokens = [];
+  if (wordSegmenter) {
+    for (const part of wordSegmenter.segment(normalized)) {
+      if (!part.isWordLike) continue;
+      const word = part.segment.trim();
+      if (word.length >= 2 && !THAI_STOP_WORDS.has(word)) tokens.push(word);
+    }
+  }
+  for (const part of normalized.split(/\s+/)) {
+    const word = part.trim();
+    if (word.length >= 2 && !THAI_STOP_WORDS.has(word)) tokens.push(word);
+  }
+
+  return [...new Set(tokens)].slice(0, maxTerms);
+}
+
+function rankChunks(chunks, query, terms, amphoeCode, limit = 4) {
+  const normalizedQuery = String(query || '').trim().toLocaleLowerCase('th-TH');
+  const scored = chunks.map((chunk, index) => {
+    const title = String(chunk.title || '').toLocaleLowerCase('th-TH');
+    const content = String(chunk.content || '').toLocaleLowerCase('th-TH');
+    let score = 0;
+
+    if (normalizedQuery.length >= 3) {
+      if (title.includes(normalizedQuery)) score += 6;
+      if (content.includes(normalizedQuery)) score += 4;
+    }
+    for (const term of terms) {
+      if (title.includes(term)) score += 3;
+      if (content.includes(term)) score += 2;
+    }
+    if (amphoeCode && chunk.amphoeCode === amphoeCode) score += 2;
+
+    return { chunk, score, index };
+  });
+
+  scored.sort((a, b) => (b.score - a.score) || (a.index - b.index));
+  return scored.slice(0, limit).map((item) => item.chunk);
+}
 
 function resolveEffectiveAudience(requestedAudience, user) {
   if (requestedAudience === 'STAFF' && user && STAFF_ROLES.has(user.role)) {
@@ -41,10 +94,13 @@ function resolveEffectiveAudience(requestedAudience, user) {
 }
 
 function searchReferenceKnowledge(query, amphoeCode) {
-  const normalized = query.toLowerCase();
-  const matched = SYSTEM_REFERENCE_DOCS.filter((doc) =>
-    doc.keywords.some((kw) => normalized.includes(kw.toLowerCase()))
-  );
+  const normalized = String(query || '').toLocaleLowerCase('th-TH');
+  const terms = extractSearchTerms(normalized);
+  const matched = SYSTEM_REFERENCE_DOCS.filter((doc) => {
+    if (doc.keywords.some((kw) => normalized.includes(kw.toLowerCase()))) return true;
+    const haystack = `${doc.title} ${doc.content}`.toLocaleLowerCase('th-TH');
+    return terms.length > 0 && terms.filter((term) => haystack.includes(term)).length >= 2;
+  });
 
   if (amphoeCode) {
     const area = kalasinAmphoes.find((a) => a.code === amphoeCode);
@@ -57,20 +113,18 @@ function searchReferenceKnowledge(query, amphoeCode) {
     documentId: doc.id,
     title: doc.title,
     sourceType: doc.sourceType,
+    sourceUri: null,
     content: doc.content,
   }));
 }
 
-async function retrieveApprovedChunks({ query, audience, amphoeCode, limit = 4 }) {
+async function retrieveApprovedChunks({ query, audience, amphoeCode, limit = 4, db = prisma }) {
   const visibilities = audience === 'STAFF' ? ['PUBLIC', 'STAFF'] : ['PUBLIC'];
-  const terms = query
-    .trim()
-    .split(/\s+/)
-    .filter((t) => t.length >= 2)
-    .slice(0, 5);
+  const terms = extractSearchTerms(query);
+  const candidateLimit = Math.max(limit * 4, 16);
 
   try {
-    const chunks = await prisma.ragChunk.findMany({
+    const chunks = await db.ragChunk.findMany({
       where: {
         document: {
           ingestStatus: 'INDEXED',
@@ -78,23 +132,30 @@ async function retrieveApprovedChunks({ query, audience, amphoeCode, limit = 4 }
           ...(amphoeCode ? { OR: [{ amphoeCode: null }, { amphoeCode }] } : {}),
         },
         ...(terms.length > 0
-          ? { OR: terms.map((term) => ({ content: { contains: term, mode: 'insensitive' } })) }
+          ? {
+              OR: terms.flatMap((term) => [
+                { content: { contains: term, mode: 'insensitive' } },
+                { document: { title: { contains: term, mode: 'insensitive' } } },
+              ]),
+            }
           : {}),
       },
-      take: limit,
+      take: candidateLimit,
       include: {
-        document: { select: { id: true, title: true, sourceType: true, sourceUri: true } },
+        document: { select: { id: true, title: true, sourceType: true, sourceUri: true, amphoeCode: true } },
       },
     });
 
     if (chunks.length > 0) {
-      return chunks.map((c) => ({
+      const mapped = chunks.map((c) => ({
         documentId: c.document.id,
         title: c.document.title,
         sourceType: c.document.sourceType,
         sourceUri: c.document.sourceUri || null,
+        amphoeCode: c.document.amphoeCode || null,
         content: c.content,
       }));
+      return rankChunks(mapped, query, terms, amphoeCode, limit);
     }
   } catch {
     // Database may not be connected in local preview; fall back to curated public reference docs.
@@ -103,25 +164,31 @@ async function retrieveApprovedChunks({ query, audience, amphoeCode, limit = 4 }
   return searchReferenceKnowledge(query, amphoeCode);
 }
 
-async function synthesizeAnswerWithOpenAI(query, chunks) {
-  let apiKey = process.env.OPENAI_API_KEY;
-  let configuredModel = process.env.OPENAI_MODEL;
+async function synthesizeAnswerWithOpenAI(
+  query,
+  chunks,
+  { fetchImpl = fetch, getSecret = getIntegrationSecret, env = process.env } = {}
+) {
+  let apiKey = env.OPENAI_API_KEY;
+  let configuredModel = env.OPENAI_MODEL;
   if (!apiKey) {
     try {
-      apiKey = await getIntegrationSecret('OPENAI_API_KEY');
-      configuredModel = configuredModel || await getIntegrationSecret('OPENAI_MODEL');
-    } catch { return null; }
+      apiKey = await getSecret('OPENAI_API_KEY');
+      configuredModel = configuredModel || await getSecret('OPENAI_MODEL');
+    } catch {
+      return null;
+    }
   }
   if (!apiKey || chunks.length === 0) {
     return null;
   }
 
-  const model = configuredModel || 'gpt-4o-mini';
+  const model = (configuredModel || 'gpt-4o-mini').trim();
   const contextText = chunks
     .map((c, idx) => `[${idx + 1}] ${c.title}: ${c.content}`)
     .join('\n\n');
 
-  const res = await fetch('https://api.openai.com/v1/chat/completions', {
+  const res = await fetchImpl('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     signal: AbortSignal.timeout(10_000),
     headers: {
@@ -131,12 +198,12 @@ async function synthesizeAnswerWithOpenAI(query, chunks) {
     body: JSON.stringify({
       model,
       temperature: 0.2,
-      max_tokens: 400,
+      max_tokens: 450,
       messages: [
         {
           role: 'system',
           content:
-            'คุณคือผู้ช่วยสืบค้นข้อมูล OTOP One Stop Service จังหวัดกาฬสินธุ์ ตอบคำถามเป็นภาษาไทยอย่างกระชับ โดยอ้างอิงเฉพาะข้อมูลจากบริบทที่ให้เท่านั้น ห้ามแต่งข้อมูลเพิ่ม หากไม่มีข้อมูลในบริบทให้แจ้งว่าไม่พบข้อมูลที่ยืนยันได้',
+            'คุณคือผู้ช่วยสืบค้นข้อมูล OTOP One Stop Service จังหวัดกาฬสินธุ์ ตอบคำถามเป็นภาษาไทยอย่างกระชับ ชัดเจน และอ้างอิงหมายเลขแหล่งข้อมูล เช่น [1], [2] เฉพาะข้อมูลจากบริบทที่ให้เท่านั้น ห้ามแต่งข้อมูลเพิ่ม หากไม่มีข้อมูลในบริบทให้แจ้งว่าไม่พบข้อมูลที่ยืนยันได้',
         },
         {
           role: 'user',
@@ -153,9 +220,25 @@ async function synthesizeAnswerWithOpenAI(query, chunks) {
   return json?.choices?.[0]?.message?.content?.trim() || null;
 }
 
-async function queryKnowledgeBase({ query, requestedAudience = 'PUBLIC', amphoeCode, user = null }) {
+function deduplicateCitations(chunks) {
+  const seen = new Set();
+  const citations = [];
+  for (const c of chunks) {
+    if (seen.has(c.documentId)) continue;
+    seen.add(c.documentId);
+    citations.push({
+      documentId: c.documentId,
+      title: c.title,
+      sourceType: c.sourceType,
+      sourceUri: c.sourceUri || null,
+    });
+  }
+  return citations;
+}
+
+async function queryKnowledgeBase({ query, requestedAudience = 'PUBLIC', amphoeCode, user = null, deps = {} }) {
   const audience = resolveEffectiveAudience(requestedAudience, user);
-  const chunks = await retrieveApprovedChunks({ query, audience, amphoeCode });
+  const chunks = await retrieveApprovedChunks({ query, audience, amphoeCode, db: deps.db });
 
   if (chunks.length === 0) {
     return {
@@ -168,7 +251,7 @@ async function queryKnowledgeBase({ query, requestedAudience = 'PUBLIC', amphoeC
 
   let answer = null;
   try {
-    answer = await synthesizeAnswerWithOpenAI(query, chunks);
+    answer = await synthesizeAnswerWithOpenAI(query, chunks, deps);
   } catch {
     answer = null;
   }
@@ -177,18 +260,18 @@ async function queryKnowledgeBase({ query, requestedAudience = 'PUBLIC', amphoeC
     answer = chunks.map((c) => c.content).join('\n\n');
   }
 
-  const citations = chunks.map((c) => ({
-    documentId: c.documentId,
-    title: c.title,
-    sourceType: c.sourceType,
-    sourceUri: c.sourceUri || null,
-  }));
+  const citations = deduplicateCitations(chunks);
 
   return { found: true, audience, answer, citations };
 }
 
 module.exports = {
+  extractSearchTerms,
+  rankChunks,
+  deduplicateCitations,
   resolveEffectiveAudience,
   searchReferenceKnowledge,
+  retrieveApprovedChunks,
+  synthesizeAnswerWithOpenAI,
   queryKnowledgeBase,
 };

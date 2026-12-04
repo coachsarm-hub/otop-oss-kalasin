@@ -2,13 +2,14 @@
 
 เอกสารแนวทางปฏิบัติการสำหรับช่วง Pilot, การสำรอง/กู้คืนข้อมูล และการตรวจสอบก่อนเปิดใช้งานจริง
 
-## 0. Admin configuration release
-- Railway API `preDeployCommand` runs `npm run db:deploy`; verify the `202612040005_admin_configuration` migration is applied before using `/admin/settings`.
+## 0. Admin configuration & production release
+- Railway API `preDeployCommand` runs `npm run db:deploy`; verify migrations through `202612040006_performance_indexes` are applied before opening traffic.
 - Configure a dedicated `SETTINGS_ENCRYPTION_KEY` containing 64 random hexadecimal characters. If omitted, the app derives the encryption key from `JWT_SECRET`; rotate integration API keys again after rotating `JWT_SECRET`.
-- Super Admin can set the RAG model/API key, email template, service forms, and CMS drafts from `/admin/settings`. Secrets are write-only and stored using AES-256-GCM.
-- Staff invitation emails remain manual one-time links. The email sender provider is stored as configuration only; no contact data or invitation token is sent to an external email service.
+- In `NODE_ENV=production`, `JWT_SECRET` must be at least 32 characters or the API process will exit on startup.
+- Super Admin can set the RAG model/API key, Resend email config, email templates, service forms, and CMS drafts from `/admin/settings`. Secrets are write-only and stored using AES-256-GCM.
+- When `RESEND_API_KEY` and `EMAIL_FROM` are configured and `npm run worker` is running, staff invitation links and service request notifications are sent via Resend; if unconfigured, `EMAIL` jobs are skipped safely and invitation links remain available for manual copy.
 - Staff workbook import reads only district and username columns and ignores the password column. Add verified email addresses before generating 24-hour one-time password setup links.
-- Organization importer accepts `.xlsx` and UTF-8 `.csv`. Service report exports include CSV, `.xlsx`, and print-to-PDF.
+- Organization importer accepts `.xlsx` and UTF-8 `.csv` and automatically chunks files larger than 1,000 rows into 1,000-row batches. Service report exports include CSV, `.xlsx`, and print-to-PDF.
 
 ## 1. การตรวจสอบสถานะระบบ (Health & Readiness)
 - **Liveness:** `GET /health` → คืน `200 { status: "ok" }`
@@ -27,8 +28,9 @@
    ```
 3. **ตรวจหลังการกู้คืน:** ตรวจสอบจำนวนแถวใน `Amphoe` (ต้องได้ 18 แถว), `ServiceRequest` และ `AuditLog` ให้ตรงกับก่อนสำรอง
 
-## 3. เกณฑ์ตรวจรับช่วง Pilot (QA & Security Checklist)
+## 3. เกณฑ์ตรวจรับและปฏิบัติการ Production (QA, PDPA & Security Checklist)
 - [ ] **RBAC & Data Scope:** ทดสอบสิทธิ์ทั้ง 6 บทบาท ไม่สามารถเข้าถึงข้อมูลข้ามอำเภอหรือข้ามกิจการได้
-- [ ] **PDPA:** ตรวจ Privacy Notice, การลบ/ปิดบัญชีตาม retention และไม่บันทึกข้อมูลอ่อนไหวลง log
+- [ ] **Object Storage & Malware Scan:** ตั้ง `OBJECT_STORAGE_PROVIDER=s3` พร้อม `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` และ `MALWARE_SCAN_WEBHOOK_URL` ก่อนขยาย API หลาย instance
+- [ ] **PDPA & Retention:** ตั้ง schedule รัน `cd backend && npm run db:retention` (หรือเรียก `POST /api/v1/admin/maintenance/retention` โดย `SYSTEM_ADMIN`) เพื่อล้าง session/invitation/job เก่าตาม `PDPA_RETENTION_DAYS` และทดสอบ `GET /api/v1/auth/my-data`
 - [ ] **Load & Performance:** ทดสอบ Load Test ตามเป้า Concurrent Users/RPS และตรวจความเร็วหน้าแรก (LCP)
-- [ ] **OHK Shop & RAG:** ยืนยันว่า OHK อยู่ในโหมด `LINK_ONLY` จนกว่าจะมี API contract และ RAG ปิดด้วย `503` จนกว่าจะตั้งค่า Vector Store และสิทธิ์เอกสารครบ
+- [ ] **OHK Shop & RAG:** คง OHK ไว้ที่ `LINK_ONLY` จนกว่าจะได้รับ OpenAPI contract และตั้ง `OHK_CONTRACT_APPROVED=true` + `OHK_CATALOG_SEARCH_PATH` / `OHK_PRODUCT_SYNC_PATH`; ตรวจเอกสาร RAG ที่อนุมัติ (`INDEXED`) และตั้ง `OPENAI_API_KEY` หากต้องการสรุปคำตอบอัตโนมัติ

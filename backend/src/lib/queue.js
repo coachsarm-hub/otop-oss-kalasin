@@ -1,4 +1,6 @@
 const { prisma } = require('./prisma');
+const { resolveEmailConfig, renderTemplateFromDb, sendResendEmail } = require('./mailer');
+const { createOhkAdapter } = require('../services/ohk-adapter');
 
 // In-memory adapter retained for isolated unit tests and local experiments.
 class NotificationQueue {
@@ -119,10 +121,105 @@ async function getPersistentQueueStats() {
   return Object.fromEntries(groups.map((item) => [item.status.toLowerCase(), item._count._all]));
 }
 
-async function defaultNotificationHandler(job) {
-  // Replace with an approved email/LINE adapter; never log user supplied payloads.
-  if (process.env.NODE_ENV !== 'test') console.log(`[notify] processed job=${job.id} channel=${job.channel}`);
+function createNotificationHandler({
+  db = prisma,
+  getEmailConfig = resolveEmailConfig,
+  renderTemplate = renderTemplateFromDb,
+  sendEmail = sendResendEmail,
+  getOhkAdapter = createOhkAdapter,
+} = {}) {
+  return async function handleNotification(job) {
+    const payload = job.payload && typeof job.payload === 'object' ? job.payload : {};
+
+    if (job.channel === 'OHK_SYNC') {
+      const adapter = getOhkAdapter();
+      if (!adapter.status().ready) {
+        if (process.env.NODE_ENV !== 'test') console.log(`[notify] skipped job=${job.id} channel=OHK_SYNC reason=CONTRACT_REQUIRED`);
+        return { skipped: true, reason: 'OHK_CONTRACT_NOT_READY' };
+      }
+      const synced = await adapter.syncProductLink({
+        externalProductId: payload.externalProductId,
+        url: payload.url,
+      });
+      if (payload.linkId && db?.ohkShopLink?.update) {
+        await db.ohkShopLink.update({
+          where: { id: payload.linkId },
+          data: {
+            syncStatus: synced.syncStatus,
+            lastSyncedAt: new Date(),
+            ...(synced.externalProductId ? { externalProductId: synced.externalProductId } : {}),
+            ...(synced.productName ? { productName: synced.productName } : {}),
+            ...(synced.description ? { description: synced.description } : {}),
+            ...(synced.imageUrl ? { imageUrl: synced.imageUrl } : {}),
+          },
+        });
+      }
+      return { delivered: true, channel: 'OHK_SYNC', syncStatus: synced.syncStatus };
+    }
+
+    if (job.channel === 'OHK_WEBHOOK') {
+      if (payload.externalProductId && db?.ohkShopLink?.updateMany) {
+        const nextStatus = payload.eventType === 'PRODUCT_UNPUBLISHED' ? 'UNPUBLISHED' : 'SYNCED';
+        await db.ohkShopLink.updateMany({
+          where: { externalProductId: String(payload.externalProductId) },
+          data: { syncStatus: nextStatus, lastSyncedAt: new Date() },
+        });
+      }
+      return { delivered: true, channel: 'OHK_WEBHOOK' };
+    }
+
+    if (job.channel !== 'EMAIL') {
+      // Never log user-supplied payloads.
+      if (process.env.NODE_ENV !== 'test') console.log(`[notify] processed job=${job.id} channel=${job.channel}`);
+      return { delivered: false, channel: job.channel };
+    }
+
+    let recipientEmail = typeof payload.to === 'string' ? payload.to.trim() : '';
+    if (!recipientEmail && job.recipientId) {
+      const user = await db.user.findUnique({
+        where: { id: job.recipientId },
+        select: { email: true, active: true },
+      });
+      if (!user?.active || !user.email) return { skipped: true, reason: 'RECIPIENT_UNAVAILABLE' };
+      recipientEmail = user.email;
+    }
+    if (!recipientEmail) return { skipped: true, reason: 'RECIPIENT_MISSING' };
+
+    const config = await getEmailConfig();
+    if (!config.configured) {
+      if (process.env.NODE_ENV !== 'test') console.log(`[notify] skipped job=${job.id} channel=EMAIL reason=UNCONFIGURED`);
+      return { skipped: true, reason: 'EMAIL_UNCONFIGURED' };
+    }
+
+    const rendered = await renderTemplate({
+      templateKey: payload.templateKey,
+      fallbackSubject: job.subject,
+      fallbackBody: payload.fallbackBody || job.subject,
+      variables: payload.variables && typeof payload.variables === 'object' ? payload.variables : {},
+      db,
+    });
+
+    await sendEmail({
+      to: recipientEmail,
+      subject: rendered.subject,
+      text: rendered.text,
+      html: rendered.html,
+      apiKey: config.apiKey,
+      from: config.from,
+    });
+    if (process.env.NODE_ENV !== 'test') console.log(`[notify] sent job=${job.id} channel=EMAIL`);
+    return { delivered: true, channel: 'EMAIL' };
+  };
 }
 
+const defaultNotificationHandler = createNotificationHandler();
+
 const notificationQueue = new NotificationQueue();
-module.exports = { NotificationQueue, notificationQueue, enqueuePersistent, processPersistentNext, getPersistentQueueStats };
+module.exports = {
+  NotificationQueue,
+  notificationQueue,
+  enqueuePersistent,
+  processPersistentNext,
+  getPersistentQueueStats,
+  createNotificationHandler,
+};

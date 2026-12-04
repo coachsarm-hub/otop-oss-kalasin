@@ -1,11 +1,11 @@
 const crypto = require('crypto');
-const fs = require('fs/promises');
 const path = require('path');
 const express = require('express');
 const { Router } = express;
 const { z } = require('zod');
 const { prisma } = require('../lib/prisma');
 const { recordAudit } = require('../lib/audit');
+const { getStorageConfig, putObject, getObjectBuffer, scanBufferForMalware } = require('../lib/object-storage');
 const { authenticate, buildRequestScope } = require('../middleware/auth');
 const { validateBody } = require('../middleware/validate');
 
@@ -13,7 +13,6 @@ const attachmentsRouter = Router();
 attachmentsRouter.use(authenticate);
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
-const STORAGE_DIR = path.resolve(process.env.OBJECT_STORAGE_DIR || path.join(process.cwd(), 'storage'));
 const ALLOWED_MIME_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
 const EXT_BY_MIME = {
   'application/pdf': '.pdf',
@@ -86,7 +85,7 @@ attachmentsRouter.post('/', validateBody(createAttachmentSchema), async (req, re
       data: {
         ...created,
         sizeBytes: Number(created.sizeBytes),
-        storageMode: 'LOCAL_DISK',
+        storageMode: getStorageConfig().storageMode,
         uploadUrl: `/api/v1/attachments/${created.id}/content`,
       },
     });
@@ -117,23 +116,27 @@ attachmentsRouter.put(
         return res.status(415).json({ error: { code: 'FILE_TYPE_MISMATCH', message: 'ชนิดไฟล์ไม่ตรงกับข้อมูลหรือเนื้อหาไฟล์' } });
       }
 
-      const filePath = resolveStoredPath(attachment.objectKey);
-      await fs.mkdir(path.dirname(filePath), { recursive: true });
-      const temporaryPath = `${filePath}.${crypto.randomUUID()}.tmp`;
-      await fs.writeFile(temporaryPath, req.body, { flag: 'wx', mode: 0o600 });
-      await fs.rename(temporaryPath, filePath);
-      return res.status(201).json({ data: { id: attachment.id, uploaded: true, storageMode: 'LOCAL_DISK' } });
+      const scan = await scanBufferForMalware(req.body, {
+        contentType: attachment.contentType,
+        originalName: attachment.originalName,
+      });
+      if (scan.status === 'INFECTED') {
+        await prisma.attachment.update({ where: { id: attachment.id }, data: { scanStatus: 'INFECTED' } });
+        return res.status(422).json({ error: { code: 'INFECTED_FILE', message: 'ตรวจพบความเสี่ยงในไฟล์แนบ ระบบปฏิเสธการบันทึกไฟล์' } });
+      }
+
+      const stored = await putObject({
+        objectKey: attachment.objectKey,
+        buffer: req.body,
+        contentType: attachment.contentType,
+      });
+      await prisma.attachment.update({ where: { id: attachment.id }, data: { scanStatus: scan.status } });
+      return res.status(201).json({ data: { id: attachment.id, uploaded: true, storageMode: stored.storageMode, scanStatus: scan.status } });
     } catch (error) {
       return next(error);
     }
   }
 );
-
-function resolveStoredPath(objectKey) {
-  const filePath = path.resolve(STORAGE_DIR, objectKey);
-  if (!filePath.startsWith(`${STORAGE_DIR}${path.sep}`)) throw new Error('Invalid object key');
-  return filePath;
-}
 
 function matchesFileSignature(buffer, contentType) {
   if (contentType === 'application/pdf') return buffer.subarray(0, 5).toString('ascii') === '%PDF-';
@@ -151,12 +154,17 @@ attachmentsRouter.get('/:attachmentId/content', async (req, res, next) => {
       where: { AND: [{ id: idCheck.data }, { request: buildRequestScope(req.user) }] },
     });
     if (!attachment) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'ไม่พบไฟล์ในขอบเขตสิทธิ์ของคุณ' } });
-    const filePath = resolveStoredPath(attachment.objectKey);
-    try { await fs.access(filePath); } catch {
+    if (attachment.scanStatus === 'INFECTED') {
+      return res.status(403).json({ error: { code: 'INFECTED_FILE', message: 'ไฟล์นี้ถูกระงับเนื่องจากตรวจพบความเสี่ยง' } });
+    }
+    const buffer = await getObjectBuffer({ objectKey: attachment.objectKey });
+    if (!buffer) {
       return res.status(404).json({ error: { code: 'CONTENT_NOT_UPLOADED', message: 'ยังไม่มีไฟล์เนื้อหาสำหรับรายการนี้' } });
     }
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    return res.download(filePath, path.basename(attachment.originalName));
+    res.setHeader('Content-Type', attachment.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(attachment.originalName))}`);
+    return res.send(buffer);
   } catch (error) {
     return next(error);
   }
